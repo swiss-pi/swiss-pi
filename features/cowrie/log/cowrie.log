@@ -1,0 +1,92 @@
+2026-11-25T12:23:26.105405Z [cowrie.core.config#info] No operator config file found; using bundled defaults only
+2026-11-25T12:23:26.215560Z [cowrie.plugin#info] Python Version 3.12.16 (main, Oct 27 2026, 12:43:28) [GCC 14.2.0]
+2026-11-25T12:23:26.215577Z [cowrie.plugin#info] Twisted Version 26.10.0
+2026-11-25T12:23:26.215582Z [cowrie.plugin#info] Cowrie Version 3.1.7
+2026-11-25T12:23:26.215585Z [cowrie.plugin#info] Sensor UUID: 8f151817-e8ca-11f1-a2c0-fa98a286a191
+2026-11-25T12:23:26.216013Z [cowrie.core.output#info] Loaded output engine: jsonlog
+2026-11-25T12:23:26.216733Z [twisted.scripts._twistd_unix.UnixAppLogger#info] twistd 26.10.0 (/cowrie/cowrie-git/cowrie-env/bin/python3 3.12.16) starting up.
+2026-11-25T12:23:26.216764Z [twisted.scripts._twistd_unix.UnixAppLogger#info] reactor class: twisted.internet.epollreactor.EPollReactor.
+2026-11-25T12:23:26.217081Z [-] CowrieSSHFactory starting on 2222
+2026-11-25T12:23:26.217125Z [cowrie.ssh.factory.CowrieSSHFactory#info] Starting factory <cowrie.ssh.factory.CowrieSSHFactory object at 0x7f94efd5b5f0>
+2026-11-25T12:23:26.251556Z [cowrie.ssh.factory.CowrieSSHFactory#info] Ready to accept SSH connections
+2026-11-25T12:26:13.107532Z [cowrie.ssh.factory.CowrieSSHFactory] No moduli, no diffie-hellman-group-exchange-sha1
+2026-11-25T12:26:13.107697Z [cowrie.ssh.factory.CowrieSSHFactory] No moduli, no diffie-hellman-group-exchange-sha256
+2026-11-25T12:26:13.108459Z [ssh,757469b0ffad,172.19.0.1] New connection: 172.19.0.1:48334 (172.19.0.2:2222) [session: 757469b0ffad]
+2026-11-25T12:26:13.108813Z [ssh,757469b0ffad,172.19.0.1] Remote SSH version: SSH-2.0-OpenSSH_10.6
+2026-11-25T12:26:13.109925Z [ssh,757469b0ffad,172.19.0.1] SSH client hassh fingerprint: 180227e220ec6ba7d6499ab778782040
+2026-11-25T12:26:14.801743Z [ssh,757469b0ffad,172.19.0.1] public key attempt for user root of type ssh-ed25519 with fingerprint ac:e5:64:4f:18:00:a4:39:c4:45:58:75:12:b7:40:58
+2026-11-25T12:26:14.801865Z [ssh,757469b0ffad,172.19.0.1] public key login attempt for [root] failed
+2026-11-25T12:26:17.921782Z [ssh,757469b0ffad,172.19.0.1] login attempt [root/password] succeeded
+2026-11-25T12:26:17.921924Z [HoneyPotSSHTransport,0,172.19.0.1] Initialized emulated server as architecture: linux-x64-lsb
+2026-11-25T12:26:17.922869Z [HoneyPotSSHTransport,0,172.19.0.1] channel open
+2026-11-25T12:26:17.923396Z [SSHChannel session (0) on SSHService b'ssh-connection' on HoneyPotSSHTransport,0,172.19.0.1] Handling pty request: b'xterm-256color' (35, 71, 923, 952)
+2026-11-25T12:26:17.926428Z [ssh,757469b0ffad,172.19.0.1] Terminal Size: 71 35
+2026-11-25T12:26:17.926659Z [ssh,757469b0ffad,172.19.0.1] request_env: COLORTERM=truecolor
+2026-11-25T12:26:17.926768Z [SSHChannel session (0) on SSHService b'ssh-connection' on HoneyPotSSHTransport,0,172.19.0.1] requesting shell
+2026-11-25T12:26:19.544259Z [ssh,757469b0ffad,172.19.0.1] CMD: ls
+2026-11-25T12:26:19.547282Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: ls 
+2026-11-25T12:26:20.176107Z [ssh,757469b0ffad,172.19.0.1] CMD: ls
+2026-11-25T12:26:20.178738Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: ls 
+2026-11-25T12:26:23.691677Z [ssh,757469b0ffad,172.19.0.1] CMD: cd ..
+2026-11-25T12:26:23.695517Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: cd ..
+2026-11-25T12:26:24.035225Z [ssh,757469b0ffad,172.19.0.1] CMD: ls
+2026-11-25T12:26:24.037837Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: ls 
+2026-11-25T12:26:26.264158Z [ssh,757469b0ffad,172.19.0.1] CMD: wow
+2026-11-25T12:26:26.265946Z [ssh,757469b0ffad,172.19.0.1] Command not found: wow 
+2026-11-25T12:26:27.028739Z [ssh,757469b0ffad,172.19.0.1] CMD: exit
+2026-11-25T12:26:27.030319Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: exit 
+2026-11-25T12:26:27.030487Z [HoneyPotSSHTransport,0,172.19.0.1] exitCode: 127
+2026-11-25T12:26:27.030741Z [ssh,757469b0ffad,172.19.0.1] Closing TTY Log: var/lib/cowrie/tty/1caaaddcc40b77ee58e92b4fb6903bdbe3d4f995501a315250966537cc111a14 after 9104 milliseconds
+2026-11-25T12:26:27.030789Z [HoneyPotSSHTransport,0,172.19.0.1] sending close 0
+2026-11-25T12:26:27.031376Z [HoneyPotSSHTransport,0,172.19.0.1] remote close
+2026-11-25T12:26:27.031586Z [HoneyPotSSHTransport,0,172.19.0.1] Got remote error, code 11 reason: b'disconnected by user'
+2026-11-25T12:26:27.031870Z [HoneyPotSSHTransport,0,172.19.0.1] avatar root logging out
+2026-11-25T12:26:27.031960Z [HoneyPotSSHTransport,0,172.19.0.1] connection lost
+2026-11-25T12:26:27.032131Z [ssh,757469b0ffad,172.19.0.1] Connection lost after 13923 milliseconds
+2026-11-25T12:26:30.969776Z [twisted.internet.base#info] Received SIGTERM, shutting down.
+2026-11-25T12:26:30.970186Z [-] (TCP Port 2222 Closed)
+2026-11-25T12:26:30.970337Z [cowrie.ssh.factory.CowrieSSHFactory#info] Stopping factory <cowrie.ssh.factory.CowrieSSHFactory object at 0x7f94efd5b5f0>
+2026-11-25T12:26:30.970563Z [twisted.internet.base#info] Main loop terminated.
+2026-11-25T12:26:30.970692Z [twisted.scripts._twistd_unix.UnixAppLogger#info] Server Shut Down.
+2026-11-25T12:33:15.454242Z [cowrie.core.config#info] No operator config file found; using bundled defaults only
+2026-11-25T12:33:15.561093Z [cowrie.plugin#info] Python Version 3.12.16 (main, Oct 27 2026, 12:43:28) [GCC 14.2.0]
+2026-11-25T12:33:15.561110Z [cowrie.plugin#info] Twisted Version 26.10.0
+2026-11-25T12:33:15.561116Z [cowrie.plugin#info] Cowrie Version 3.1.7
+2026-11-25T12:33:15.561119Z [cowrie.plugin#info] Sensor UUID: 8f151817-e8ca-11f1-a2c0-fa98a286a191
+2026-11-25T12:33:15.561503Z [cowrie.core.output#info] Loaded output engine: jsonlog
+2026-11-25T12:33:15.562120Z [twisted.scripts._twistd_unix.UnixAppLogger#info] twistd 26.10.0 (/cowrie/cowrie-git/cowrie-env/bin/python3 3.12.16) starting up.
+2026-11-25T12:33:15.562149Z [twisted.scripts._twistd_unix.UnixAppLogger#info] reactor class: twisted.internet.epollreactor.EPollReactor.
+2026-11-25T12:33:15.562432Z [-] CowrieSSHFactory starting on 2222
+2026-11-25T12:33:15.562473Z [cowrie.ssh.factory.CowrieSSHFactory#info] Starting factory <cowrie.ssh.factory.CowrieSSHFactory object at 0x7fcbf321b530>
+2026-11-25T12:33:15.586827Z [cowrie.ssh.factory.CowrieSSHFactory#info] Ready to accept SSH connections
+2026-11-25T12:33:21.952266Z [cowrie.ssh.factory.CowrieSSHFactory] No moduli, no diffie-hellman-group-exchange-sha1
+2026-11-25T12:33:21.952423Z [cowrie.ssh.factory.CowrieSSHFactory] No moduli, no diffie-hellman-group-exchange-sha256
+2026-11-25T12:33:21.952937Z [ssh,e75cbdc8996b,172.19.0.1] New connection: 172.19.0.1:53844 (172.19.0.2:2222) [session: e75cbdc8996b]
+2026-11-25T12:33:21.953316Z [ssh,e75cbdc8996b,172.19.0.1] Remote SSH version: SSH-2.0-OpenSSH_10.6
+2026-11-25T12:33:21.955013Z [ssh,e75cbdc8996b,172.19.0.1] SSH client hassh fingerprint: 180227e220ec6ba7d6499ab778782040
+2026-11-25T12:33:22.013699Z [ssh,e75cbdc8996b,172.19.0.1] public key attempt for user root of type ssh-ed25519 with fingerprint ac:e5:64:4f:18:00:a4:39:c4:45:58:75:12:b7:40:58
+2026-11-25T12:33:22.013885Z [ssh,e75cbdc8996b,172.19.0.1] public key login attempt for [root] failed
+2026-11-25T12:33:22.849240Z [ssh,e75cbdc8996b,172.19.0.1] login attempt [root/test] succeeded
+2026-11-25T12:33:22.849326Z [HoneyPotSSHTransport,0,172.19.0.1] Initialized emulated server as architecture: linux-x64-lsb
+2026-11-25T12:33:22.849998Z [HoneyPotSSHTransport,0,172.19.0.1] channel open
+2026-11-25T12:33:22.850392Z [SSHChannel session (0) on SSHService b'ssh-connection' on HoneyPotSSHTransport,0,172.19.0.1] Handling pty request: b'xterm-256color' (35, 145, 1891, 958)
+2026-11-25T12:33:22.850766Z [ssh,e75cbdc8996b,172.19.0.1] Terminal Size: 145 35
+2026-11-25T12:33:22.850883Z [ssh,e75cbdc8996b,172.19.0.1] request_env: COLORTERM=truecolor
+2026-11-25T12:33:22.850941Z [SSHChannel session (0) on SSHService b'ssh-connection' on HoneyPotSSHTransport,0,172.19.0.1] requesting shell
+2026-11-25T12:33:26.418882Z [ssh,e75cbdc8996b,172.19.0.1] CMD: fuck yes it works
+2026-11-25T12:33:26.424928Z [ssh,e75cbdc8996b,172.19.0.1] Command not found: fuck yes it works
+2026-11-25T12:33:27.681168Z [ssh,e75cbdc8996b,172.19.0.1] CMD: exit
+2026-11-25T12:33:27.683815Z [HoneyPotSSHTransport,0,172.19.0.1] Command found: exit 
+2026-11-25T12:33:27.684035Z [HoneyPotSSHTransport,0,172.19.0.1] exitCode: 127
+2026-11-25T12:33:27.684477Z [ssh,e75cbdc8996b,172.19.0.1] Closing TTY Log: var/lib/cowrie/tty/9c13e39ca14f54fa857670e4b966e1bb439364103b648365641b85c12ad38cc2 after 4833 milliseconds
+2026-11-25T12:33:27.684572Z [HoneyPotSSHTransport,0,172.19.0.1] sending close 0
+2026-11-25T12:33:27.685259Z [HoneyPotSSHTransport,0,172.19.0.1] remote close
+2026-11-25T12:33:27.685410Z [HoneyPotSSHTransport,0,172.19.0.1] Got remote error, code 11 reason: b'disconnected by user'
+2026-11-25T12:33:27.685624Z [HoneyPotSSHTransport,0,172.19.0.1] avatar root logging out
+2026-11-25T12:33:27.685694Z [HoneyPotSSHTransport,0,172.19.0.1] connection lost
+2026-11-25T12:33:27.685824Z [ssh,e75cbdc8996b,172.19.0.1] Connection lost after 5733 milliseconds
+2026-11-25T12:33:29.758938Z [twisted.internet.base#info] Received SIGTERM, shutting down.
+2026-11-25T12:33:29.759336Z [-] (TCP Port 2222 Closed)
+2026-11-25T12:33:29.759513Z [cowrie.ssh.factory.CowrieSSHFactory#info] Stopping factory <cowrie.ssh.factory.CowrieSSHFactory object at 0x7fcbf321b530>
+2026-11-25T12:33:29.759699Z [twisted.internet.base#info] Main loop terminated.
+2026-11-25T12:33:29.759799Z [twisted.scripts._twistd_unix.UnixAppLogger#info] Server Shut Down.

@@ -1,1 +1,7 @@
 .DS_Store
+
+# Cowrie runtime data
+cowrie/log/*
+!cowrie/log/.gitkeep
+cowrie/downloads/*
+!cowrie/downloads/.gitkeep
