@@ -1,0 +1,29 @@
+.knopf {
+    padding: 12px 22px;
+    font: inherit;
+    font-weight: 600;
+    border-radius: 12px;
+    cursor: pointer;
+}
+.knopf:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* rot gefüllt */
+.knopf-haupt {
+    color: white;
+    background: var(--akzent);
+    border: none;
+}
+
+/* nur Rahmen */
+.knopf-rand {
+    font-weight: 400;
+    color: var(--text);
+    background: none;
+    border: 1px solid var(--rand);
+}
+.knopf-rand:hover {
+    background: var(--karte-hell);
+}

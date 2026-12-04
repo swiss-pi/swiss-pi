@@ -1,0 +1,55 @@
+.tabelle {
+    width: 100%;
+    margin-top: 12px;
+    font-size: 14px;
+}
+.tabelle th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-grau);
+}
+.tabelle .rechts {
+    text-align: right;
+}
+.tabelle .mono {
+    font-family: var(--mono);
+}
+
+/* Variante "linien": eine dünne Linie über jeder Zeile */
+.tabelle-linien {
+    border-collapse: collapse;
+}
+.tabelle-linien th {
+    padding: 8px 10px;
+}
+.tabelle-linien td {
+    padding: 12px 10px;
+    border-top: 1px solid var(--rand);
+}
+
+/* Variante "zeilen": jede Zeile ist ein graues, abgerundetes Kästchen */
+.tabelle-zeilen {
+    border-collapse: separate;
+    border-spacing: 0 6px;
+}
+.tabelle-zeilen th {
+    padding: 4px 14px;
+}
+.tabelle-zeilen td {
+    padding: 12px 14px;
+    background: var(--karte-hell);
+}
+.tabelle-zeilen td:first-child {
+    border-radius: 10px 0 0 10px;
+}
+.tabelle-zeilen td:last-child {
+    border-radius: 0 10px 10px 0;
+}
+
+/* Handy: Spalten mit "nur-pc" ausblenden */
+@media (max-width: 700px) {
+    .tabelle .nur-pc {
+        display: none;
+    }
+}

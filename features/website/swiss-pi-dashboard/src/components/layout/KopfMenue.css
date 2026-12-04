@@ -1,0 +1,75 @@
+.kopf-menue {
+    position: absolute;
+    top: 26px;
+    right: 36px;
+    z-index: 30;
+}
+
+.menue-knopf {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--rand);
+    border-radius: 12px;
+    background: var(--karte);
+    color: var(--text-grau);
+    cursor: pointer;
+}
+.menue-knopf:hover {
+    color: var(--text);
+}
+.menue-knopf.aktiv {
+    background: var(--akzent);
+    border-color: var(--akzent);
+    color: white;
+}
+.menue-knopf svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.menue-popup {
+    position: absolute;
+    top: 52px;
+    right: 0;
+    min-width: 190px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--karte);
+    border: 1px solid var(--rand);
+    border-radius: 12px;
+}
+
+/* Links und der Barrierefreiheit-Button sollen gleich aussehen */
+.menue-popup a,
+.menue-popup button {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.menue-popup a:hover,
+.menue-popup button:hover {
+    background: var(--karte-hell);
+}
+
+@media (max-width: 700px) {
+    .kopf-menue {
+        top: 18px;
+        right: 16px;
+    }
+}

@@ -1,0 +1,181 @@
+.hauptseite {
+    max-width: 1400px;
+    padding: 26px 36px 40px;
+}
+
+/* ---------- Kopf ---------- */
+.kopf {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 26px;
+}
+.kopf h1 {
+    margin: 0;
+    font-size: 40px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+}
+.logo-pi {
+    color: var(--logo-rot);
+}
+.slogan {
+    margin: 4px 0 0;
+    color: var(--text-grau);
+}
+
+/* ---------- Raster ---------- */
+.kachel-reihe {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+}
+.karten-reihe {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+}
+.unten-reihe {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 14px;
+}
+
+/* ---------- Inhalt der Karten ---------- */
+.gross {
+    margin: 12px 0 14px;
+    font-family: var(--mono);
+    font-size: 30px;
+}
+.gross small {
+    margin-left: 8px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    color: var(--text-grau);
+}
+.grau {
+    color: var(--text-grau);
+}
+.klein {
+    font-size: 12px;
+}
+code,
+.mono {
+    font-family: var(--mono);
+}
+
+.listen-zeile {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 0;
+    border-top: 1px solid var(--rand);
+    font-size: 14px;
+}
+
+/* Nmap */
+/* Gerätename mit IP-Adresse klein darunter */
+.geraet {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.geraet code {
+    font-size: 12px;
+    color: var(--text-grau);
+}
+
+/* Suricata */
+.saeulen {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    height: 120px;
+    border-bottom: 1px solid var(--rand);
+}
+.saeule {
+    flex: 1;
+    border-radius: 6px 6px 0 0;
+    background: var(--karte-hell);
+}
+.saeule.aktuell {
+    background: var(--akzent);
+}
+.achse {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+}
+.achse span {
+    flex: 1;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-grau);
+}
+
+/* MITRE */
+.mitre-liste {
+    margin-top: 22px;
+}
+.mitre-zeile {
+    margin-bottom: 14px;
+}
+.mitre-text {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 14px;
+}
+.mitre-text code {
+    margin-right: 8px;
+    color: var(--text-grau);
+}
+.spur {
+    height: 8px;
+    border-radius: 99px;
+    background: var(--karte-hell);
+}
+.spur div {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--akzent);
+}
+
+/* Cowrie */
+.session {
+    display: block;
+}
+.session-oben {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+/* Tabelle */
+/* ---------- Handy ---------- */
+@media (max-width: 700px) {
+    .hauptseite {
+        padding: 18px 16px 24px;
+    }
+    .kopf {
+        flex-direction: column;
+        gap: 14px;
+    }
+    .kopf h1 {
+        font-size: 30px;
+    }
+    .kachel-reihe {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    .karten-reihe,
+    .unten-reihe {
+        grid-template-columns: 1fr;
+    }
+    .nur-pc {
+        display: none;
+    }
+}

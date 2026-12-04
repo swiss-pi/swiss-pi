@@ -1,0 +1,62 @@
+.karte {
+    background: var(--karte);
+    border: 1px solid var(--rand);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+}
+
+.karte-kopf {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.karte h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.karte-unter {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--text-grau);
+}
+
+.karte-link {
+    font-size: 13px;
+    color: var(--text-grau);
+    text-decoration: none;
+}
+.karte-link:hover {
+    color: var(--text);
+}
+
+.karte-titel {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.karte-icon {
+    width: 40px;
+    height: 40px;
+}
+
+/* NEU: Fachname (z. B. "Nmap") klein und grau unter dem Titel */
+.karte-fach {
+    margin: 2px 0 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-grau);
+}
+
+/* NEU: Titel ist selbst der Link (statt "Öffnen →") */
+.karte-titel-link {
+    color: inherit;
+    text-decoration: none;
+}
+.karte-titel-link:hover {
+    color: var(--logo-rot, var(--critical));
+}

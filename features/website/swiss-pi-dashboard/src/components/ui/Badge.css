@@ -1,0 +1,13 @@
+.badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: capitalize;
+}
+
+.badge-critical { background: rgba(215, 38, 61, 0.16);  color: #ff5468; }
+.badge-high     { background: rgba(224, 122, 47, 0.16); color: #f0954f; }
+.badge-medium   { background: rgba(201, 162, 39, 0.16); color: #dcb942; }
+.badge-low      { background: rgba(90, 158, 111, 0.16); color: #79bd8d; }

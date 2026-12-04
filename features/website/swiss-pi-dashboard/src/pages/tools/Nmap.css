@@ -1,0 +1,66 @@
+/* ---------- Seite ---------- */
+.nmap-seite {
+    max-width: 1400px;
+    padding: 26px 36px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.nmap-kopf {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-right: 60px;   /* Platz für den Menü-Knopf ganz rechts */
+}
+.nmap-kopf h1 {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 600;
+}
+
+/* ---------- Scan starten ---------- */
+
+/* ---------- Ergebnisse ---------- */
+.ergebnis {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--rand);
+    border-left: 4px solid var(--farbe);
+    border-radius: 10px;
+}
+.ergebnis p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--text-grau);
+}
+
+/* ---------- Tabellen ---------- */
+.port-pille {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 2px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--karte-hell);
+    border-radius: 6px;
+}
+
+/* ---------- Handy ---------- */
+@media (max-width: 700px) {
+    .nmap-seite {
+        padding: 20px 16px 40px;
+    }
+    .nmap-kopf {
+        flex-direction: column;
+        align-items: stretch;
+        margin-right: 0;
+    }
+    .nmap-kopf h1 {
+        font-size: 26px;
+        padding-right: 56px;   /* Platz für den Menü-Knopf */
+    }
+    .scan-knopf {
+        width: 100%;
+    }
+}

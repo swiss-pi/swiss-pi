@@ -1,0 +1,60 @@
+.kachel {
+    background: var(--karte);
+    border: 1px solid var(--rand);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+}
+
+.kachel-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--text-grau);
+}
+
+.kachel-farbe {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--farbe);
+}
+
+.kachel-anzahl {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: 42px;
+    font-weight: 500;
+}
+
+.kachel-badge {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #0b0c0e;   /* immer schwarz, auch im hellen Modus */
+    color: white;
+}
+
+/* die wichtige Kachel ist ganz in ihrer Farbe gefüllt */
+.kachel-voll {
+    background: var(--farbe);
+    border-color: var(--farbe);
+}
+.kachel-voll .kachel-name {
+    color: #ffe1e5;
+}
+
+/* 0 = nichts los, Zahl grau */
+.kachel-leer .kachel-anzahl {
+    color: var(--text-grau);
+}
+
+@media (max-width: 700px) {
+    .kachel-anzahl {
+        font-size: 32px;
+    }
+}

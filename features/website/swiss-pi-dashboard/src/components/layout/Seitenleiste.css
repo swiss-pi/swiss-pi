@@ -1,0 +1,86 @@
+.seitenleiste {
+    position: sticky;     /* bleibt beim Scrollen stehen */
+    top: 0;
+    height: 100vh;        /* genau so hoch wie das Fenster, damit die Sonne immer sichtbar ist */
+    width: 76px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 0;
+    border-right: 1px solid var(--rand);
+}
+
+.seitenleiste-logo {
+    width: 46px;
+    margin-bottom: 22px;
+}
+
+.icon-link {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--karte);
+    color: var(--text-grau);
+}
+button.icon-link {
+    border: none;
+    cursor: pointer;
+}
+.icon-link:hover {
+    color: var(--text);
+}
+.icon-link.aktiv {
+    background: var(--akzent);
+    color: white;
+}
+
+.icon-link svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.icon-bild {
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+}
+
+.seitenleiste-platz {
+    flex: 1;
+}
+
+/* Handy: Leiste wandert nach unten */
+@media (max-width: 700px) {
+    .seitenleiste {
+        position: fixed;
+        top: auto;
+        left: 0;
+        bottom: 0;
+        height: auto;
+        z-index: 10;
+        width: 100%;
+        flex-direction: row;
+        justify-content: space-around;
+        padding: 10px;
+        border-right: none;
+        border-top: 1px solid var(--rand);
+        background: var(--hintergrund);
+    }
+    .seitenleiste-logo,
+    .seitenleiste-platz {
+        display: none;
+    }
+}

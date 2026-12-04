@@ -1,27 +1,29 @@
-import Menue from '../components/Menue.jsx'
+import { Link } from 'react-router-dom'
+import Menue from '../../components/layout/Menue.jsx'
 import './Login.css'
 
-function Registrieren() {
+function Login() {
     return (
         <div>
             <Menue position="rechts" mitLogout={true} />
-
             <h1>Swiss-Pi</h1>
 
             <div className="login-box">
+                <h2>Login</h2>
+
                 <label>Benutzername:</label>
                 <input type="text" />
 
                 <label>Passwort:</label>
                 <input type="password" />
 
-                <label>Passwort wiederholen:</label>
-                <input type="password" />
+                <div className="login-links">
+                    <Link to="/registrieren">Registrieren</Link>
+                    <Link to="/passwort-vergessen">Passwort vergessen?</Link>
+                </div>
             </div>
-
-            <button className="signup-button">Sign up</button>
         </div>
     )
 }
 
-export default Registrieren
+export default Login

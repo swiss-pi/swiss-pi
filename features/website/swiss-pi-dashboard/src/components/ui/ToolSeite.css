@@ -38,3 +38,20 @@
     .tool-kopf { flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 60px; }
     .tool-kacheln { grid-template-columns: 1fr; }
 }
+/* NEU: Fachname und Einzeiler unter der Überschrift */
+.tool-kopf h1 {
+    margin-bottom: 4px;
+}
+.tool-fach {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-grau);
+}
+.tool-beschreibung {
+    margin: 8px 0 0;
+    max-width: 560px;
+    color: var(--text-grau);
+}

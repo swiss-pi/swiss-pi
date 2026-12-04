@@ -1,26 +1,92 @@
 :root {
-  --hintergrund: #000000;
-  --karte: #111111;
-  --karte-hover: #1c1c1c;
-  --rand: #2a2a2a;
-  --text: #e6e9f0;
-  --text-grau: #8b95a8;
-  --akzent: #e5383b;
+  --hintergrund: #0b0c0e;
+  --karte: #141619;
+  --karte-hell: #1a1d21;
+  --karte-hover: #1c1f23;
+  --rand: #24272c;
+  --text: #ecebe8;
+  --text-grau: #8a8f98;
+  --akzent: #d7263d;
   --logo-rot: #d7263d;
-  --blau: #3b82f6;
-  --critical: #ef4444;
-  --high: #f97316;
-  --medium: #eab308;
-  --low: #22c55e;
+  --critical: #d7263d;
+  --high: #e07a2f;
+  --medium: #c9a227;
+  --low: #5a9e6f;
+  --radius: 16px;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
   background: var(--hintergrund);
   color: var(--text);
-  font-family: 'Inter', system-ui, sans-serif;   
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
 }
 
 a {
   color: var(--text);
+}
+
+/* ---------- Heller Modus ----------
+   Die Klasse "hell" setzt der Sonne-Knopf in Seitenleiste.jsx.
+   Es werden nur die Farbvariablen überschrieben, alles andere passt sich automatisch an. */
+.hell {
+  --hintergrund: #f4f5f7;
+  --karte: #ffffff;
+  --karte-hell: #eef0f3;
+  --karte-hover: #f7f8fa;
+  --rand: #dde0e5;
+  --text: #16181c;
+  --text-grau: #5f6570;
+}
+.hell .badge-critical,
+.hell .port.riskant { color: #b8152a; }
+.hell .badge-high   { color: #b0561a; }
+.hell .badge-medium { color: #8a6b00; }
+.hell .badge-low    { color: #2f7445; }
+
+/* ---------- Barrierefreiheit ----------
+   Die Klassen werden von KopfMenue.jsx auf <html> gesetzt. */
+
+/* Farbenblindheit: Grün → Blau, etwas mehr Kontrast */
+.farbenblind {
+  --low: #3b8fd9;
+  --medium: #e6c229;
+  filter: contrast(1.1) saturate(1.2);
+}
+.farbenblind .badge-low {
+  background: rgba(59, 143, 217, 0.18);
+  color: #6fb0ec;
+}
+
+/* Legasthenie: mehr Abstand, einfachere Schrift */
+.legasthenie body {
+  font-family: Verdana, Tahoma, sans-serif;
+  letter-spacing: 0.05em;
+  word-spacing: 0.15em;
+  line-height: 1.6;
+}
+
+/* Größere Schrift: ganze Seite 15 % größer */
+.grosse-schrift body {
+  zoom: 1.15;
+}
+
+/* Hoher Kontrast */
+.hoher-kontrast {
+  --text-grau: #c4c8cf;
+  --rand: #5a5f68;
+}
+
+/* Hoher Kontrast im hellen Modus: dunklere Grautöne statt hellere */
+.hell.hoher-kontrast {
+  --text-grau: #33373e;
+  --rand: #8d939c;
+}
+.hell.farbenblind .badge-low {
+  color: #1f5f9e;
 }

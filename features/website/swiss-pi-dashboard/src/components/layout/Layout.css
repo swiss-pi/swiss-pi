@@ -1,0 +1,19 @@
+.layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.layout-inhalt {
+    position: relative;   /* damit das ☰-Menü oben rechts im Inhalt sitzt */
+    flex: 1;
+    min-width: 0;
+}
+
+@media (max-width: 700px) {
+    .layout {
+        flex-direction: column;
+    }
+    .layout-inhalt {
+        padding-bottom: 80px;
+    }
+}
