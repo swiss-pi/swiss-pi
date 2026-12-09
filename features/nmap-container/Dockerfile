@@ -75,6 +75,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 WORKDIR /app
+# UTC + 0 for every timestamp, unbuffered output for docker logs
+ENV TZ=UTC \
+    PYTHONUNBUFFERED=1
+RUN mkdir -p /app/output /app/logs /app/work
 COPY nmap.json .
 COPY nmap.lastknowngood.json .
 COPY nmapscript.py .
@@ -84,3 +88,9 @@ ENTRYPOINT [ "python3", "./nmapscript.py" ]
 
 
 #SSByZWFsbHkgc2hvdWxkIGdldCBiZXR0ZXIgaW4gRG9ja2VyCg==
+# ________  ____  __      __  __  ________  ___    __  __  __  _____       ____  __     __     ________
+#|  _____| |   | | |     | | / / |  _____| |   \  | | | | / / |  __ \     |   | | |    | |    |  _____|
+#| |___   | /\ | | |     | |/ /  | |___    | |\ \ | | | |/ /  | |_| |    | /\ | | |    | |    | |___
+#|  __|  | |_| | | |     |   \   |  __|    | | \ \| | |   \   | ___/    | |_| | | |    | |    |  __|
+#| |    | ____ | | |___  | |\ \  | |_____  | |  \ | | | |\ \  | |\ \   | ____ | | |___ | |___ | |_____
+#|_|   | |   | | |____|  |_| \_\ |______|  |_|   \__| |_| \_\ |_| \_\ | |   | | |____| |____| |______|

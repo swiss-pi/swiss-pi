@@ -1,0 +1,16 @@
+services:
+  nmap:
+    build: ./nmap-container
+    container_name: nmap-scanner
+    restart: unless-stopped
+    # host network: nmap sees the real LAN (ARP / MAC addresses) instead of the Docker bridge NAT
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      # scan results (Unified JSON-Schema events) -> host
+      # ":z" relabels the folder for SELinux (Fedora), otherwise the container can't write to it
+      - ./nmap-container/output:/app/output:z
+      # log file -> host
+      - ./nmap-container/logs:/app/logs:z

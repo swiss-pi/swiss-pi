@@ -1,4 +1,10 @@
 {
-    "target":[],
-    "flags":{}
+    "scan": false,
+    "mode": "interval",
+    "interval_seconds": 3600,
+    "schedule": [],
+    "target": [],
+    "flags": [],
+    "ping-scan-flags": [],
+    "timeout": -1
 }
