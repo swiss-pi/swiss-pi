@@ -80,10 +80,31 @@ APPROVED_FLAGS = [
     "--traceroute",
 ]
 PORT_RANGE = r"(?:[TUS]:)?\d{1,5}(?:-\d{1,5})?"
-# Flags that take an argument, written as "flag=value" in the config. The value has to match the pattern
-APPROVED_FLAGS_WITH_ARGUMENTS: dict[str, re.Pattern[str]] = {
-    "--max-rate": re.compile(r"\d{1,7}(?:\.\d{1,3})?"),
-    "-p": re.compile(rf"{PORT_RANGE}(?:,{PORT_RANGE}){{0,99}}"),
+PORT_LIST = re.compile(rf"{PORT_RANGE}(?:,{PORT_RANGE}){{0,99}}")
+MAX_RATE = re.compile(r"\d{1,7}(?:\.\d{1,3})?")
+MAX_PORT = 65535
+
+
+def valid_port_list(argument: str) -> bool:
+    # the regex only checks the shape; nmap aborts on ports > 65535 or reversed ranges like 90-80
+    if not PORT_LIST.fullmatch(argument):
+        return False
+    for part in argument.split(","):
+        start, _, end = part.rpartition(":")[2].partition("-")
+        if int(start) > MAX_PORT or (end and (int(end) > MAX_PORT or int(start) > int(end))):
+            return False
+    return True
+
+
+def valid_max_rate(argument: str) -> bool:
+    # nmap rejects a rate of 0
+    return MAX_RATE.fullmatch(argument) is not None and float(argument) > 0
+
+
+# Flags that take an argument, written as "flag=value" in the config. The value has to pass the check
+APPROVED_FLAGS_WITH_ARGUMENTS: dict[str, Callable[[str], bool]] = {
+    "--max-rate": valid_max_rate,
+    "-p": valid_port_list,
 }
 # The ping scan always runs with -sn, so only timing / verbosity / rate flags make sense there
 APPROVED_PING_SCAN_FLAGS = ["-T0", "-T1", "-T2", "-T3", "-T4", "-T5", "-v", "-vv", "-vvv"]
@@ -174,7 +195,8 @@ class SanitizedConfig(TypedDict):
 
 def read_config_file(path: str, name: str) -> dict[str, JSON] | None:
     try:
-        with open(path, encoding="utf-8") as file:
+        # utf-8-sig: Windows editors (e.g. Notepad) like to prepend a BOM, which json rejects
+        with open(path, encoding="utf-8-sig") as file:
             data = cast(JSON, json.load(file))
     except FileNotFoundError:
         log.error("%s '%s' not found", name, path)
@@ -204,9 +226,17 @@ def validate_mode(value: JSON) -> str | None:
 
 
 def validate_interval(value: JSON) -> int | None:
-    if type(value) is int and MIN_INTERVAL_SECONDS <= value <= MAX_INTERVAL_SECONDS:
-        return value
-    return None
+    if type(value) is not int:
+        return None
+    # An out-of-range number is a clear intent ("as often as possible" / "very rarely"), so it is
+    # clamped instead of silently replaced with the last known good value (which may be hours)
+    clamped = max(MIN_INTERVAL_SECONDS, min(value, MAX_INTERVAL_SECONDS))
+    if clamped != value:
+        log.warning(
+            "interval_seconds %d is out of range (%d-%ds). Using %ds",
+            value, MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS, clamped,
+        )
+    return clamped
 
 
 def validate_schedule(value: JSON) -> list[str] | None:
@@ -355,7 +385,7 @@ def approve_targets(target_list: list[JSON]) -> list[str]:
     return approved_target_list
 
 
-def approve_flags(flag_list: list[JSON], allowed: list[str], allowed_with_arguments: dict[str, re.Pattern[str]]) -> list[str]:
+def approve_flags(flag_list: list[JSON], allowed: list[str], allowed_with_arguments: dict[str, Callable[[str], bool]]) -> list[str]:
     approved_flag_list: list[str] = []
     for flag in flag_list:
         if not isinstance(flag, str):
@@ -367,8 +397,8 @@ def approve_flags(flag_list: list[JSON], allowed: list[str], allowed_with_argume
             approved = [flag]
         else:
             name, separator, argument = flag.partition("=")
-            pattern = allowed_with_arguments.get(name)
-            if pattern is None or separator == "" or not pattern.fullmatch(argument):
+            check = allowed_with_arguments.get(name)
+            if check is None or separator == "" or not check(argument):
                 log.warning("Flag %r skipped: not approved", flag)
                 continue
             # "-p=22,80" -> ["-p", "22,80"] (nmap does not understand "-p=...")
@@ -666,6 +696,11 @@ def next_scheduled_time(schedule: list[str], after: datetime) -> datetime:
 
 
 def next_run_time(config: SanitizedConfig, last_run: datetime | None, now: datetime) -> datetime:
+    if last_run is not None and last_run > now:
+        # The clock went backwards (e.g. NTP correcting a Raspberry Pi without RTC).
+        # Without this the next scan could be delayed by the size of the jump
+        log.warning("System clock went backwards. Rescheduling from the current time")
+        last_run = now
     if config["mode"] == "scheduled":
         return next_scheduled_time(config["schedule"], last_run or now)
     if last_run is None:
@@ -714,13 +749,16 @@ class XMLHandlingError(Exception):
     pass
 
 
-def handle_xml(path: str, output_directory: str = SCAN_OUTPUT_DIRECTORY) -> bool:
+def handle_xml(path: str, output_directory: str | None = None) -> bool:
     """Converts every <host> of the nmap XML output into one Unified-Schema JSON file.
 
     Every JSON file is written atomically, so a power cut leaves either the
     complete file or no file at all. Returns False if nothing could be processed
     or if writing at least one event failed.
     """
+    # resolved at call time: a default argument would freeze the value from import time
+    if output_directory is None:
+        output_directory = SCAN_OUTPUT_DIRECTORY
     try:
         root = load_nmap_xml(path)
     except XMLHandlingError as e:
@@ -873,7 +911,7 @@ def get_run_info(root: etree._Element) -> dict[str, JSON]:
     }
 
 
-def validate_host(host: etree._Element) -> list[str]:
+def validate_host(host: etree._Element, run_finished: bool = False) -> list[str]:
     problems: list[str] = []
 
     if not any(address.get("addrtype") in IP_ADDRESS_TYPES and address.get("addr") for address in host.findall("address")):
@@ -883,8 +921,10 @@ def validate_host(host: etree._Element) -> list[str]:
     if status is None or not status.get("state"):
         problems.append("no host status")
 
-    # <times> is the last element nmap writes for a host: if it is missing the entry was cut off
-    if host.find("times") is None:
+    # <times> is the last element nmap writes for a host: if it is missing the entry may be cut off.
+    # Only relevant when the run has no end marker: nmap omits <times> when it has no RTT
+    # measurement (e.g. a root ping scan of 127.0.0.1 -> reason "localhost-response")
+    if not run_finished and host.find("times") is None:
         problems.append("entry is incomplete (cut off)")
 
     for port in host.findall("ports/port"):
@@ -912,7 +952,7 @@ def get_host_timestamp(host: etree._Element, run_info: dict[str, JSON]) -> str:
 
 
 def build_event(host: etree._Element, run_info: dict[str, JSON]) -> dict[str, JSON]:
-    problems = validate_host(host)
+    problems = validate_host(host, run_info["finished"] is True)
 
     payload: JSON = {}
     try:
