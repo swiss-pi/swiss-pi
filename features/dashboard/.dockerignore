@@ -23,8 +23,7 @@ pnpm-debug.log*
 *.suo
 *.user
 
-# These files are only needed to build the image, not inside it
-Dockerfile
-.dockerignore
-nginx.conf
-README.md
+# NOTE: do not exclude Dockerfile, .dockerignore, nginx.conf or README.md here.
+# .dockerignore filters the build CONTEXT, and the Dockerfile must be able to
+# COPY nginx.conf out of it. Excluding it fails the build with
+# "attempting to copy file that is excluded by .dockerignore".
