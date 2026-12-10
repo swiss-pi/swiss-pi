@@ -1,0 +1,7 @@
+# Keep container build/run files LF on every platform.
+# Docker, Linux shells and nginx all treat a trailing CR as data, so a CRLF
+# checkout silently breaks builds (e.g. "npm ci\r": command not found).
+Dockerfile text eol=lf
+*.dockerignore text eol=lf
+nginx.conf text eol=lf
+*.sh text eol=lf
