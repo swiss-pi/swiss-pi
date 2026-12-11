@@ -4,9 +4,35 @@ import StatusPille from '../../components/ui/StatusPille.jsx'
 import Tabelle from '../../components/ui/Tabelle.jsx'
 import Button from '../../components/ui/Button.jsx'
 import ScanFenster, { scanArten } from './ScanFenster.jsx'
-import { portNamen, scanVerlauf } from '../../data/mockDaten.js'
+import { scanVerlauf } from '../../data/mockDaten.js'
 import useNmapDaten from '../../hooks/useNmapDaten.js'
 import './Nmap.css'
+
+// Port-Beschreibung: erst die bekannten Namen, sonst der nmap-Dienstname als
+// Rückfall. Wichtig, weil -F nur die 100 häufigsten Ports scannt und dort auch
+// einzelne Ports auftauchen, die in den Mock-Daten fehlen.
+const PORT_NAMEN = {
+    21: 'Dateiübertragung (FTP, unverschlüsselt)',
+    22: 'Fernzugang (SSH)',
+    23: 'Fernzugang (Telnet, unverschlüsselt)',
+    53: 'Namensauflösung (DNS)',
+    80: 'Webseite (HTTP)',
+    443: 'Webseite (HTTPS)',
+    445: 'Windows-Dateifreigabe (SMB)',
+    631: 'Drucker-Dienst',
+    2049: 'Netzwerk-Dateisystem (NFS)',
+    2375: 'Docker-Steuerung (unverschlüsselt)',
+    2376: 'Docker-Steuerung (HTTPS)',
+    3306: 'Datenbank (MySQL)',
+    3389: 'Windows-Fernsteuerung (RDP)',
+    5900: 'Bildschirm-Fernsteuerung (VNC)',
+    6379: 'Datenbank (Redis)',
+    27017: 'Datenbank (MongoDB)',
+}
+
+function portName(port, dienste) {
+    return PORT_NAMEN[port] || dienste?.[port]?.name || 'Port ' + port
+}
 
 function Nmap() {
     // ist das Einstellungs-Fenster offen, läuft gerade ein Scan, und die Liste der Scans
@@ -67,14 +93,32 @@ function Nmap() {
                         <p>Alle Geräte sind bekannt und haben keine unsicheren Zugänge.</p>
                     </div>
                 )}
-                {probleme.map((g) => (
-                    <div key={g.host} className={'ergebnis ' + g.status}>
-                        <strong>
-                            {g.name}: {g.ports.length} {g.ports.length === 1 ? 'offener Zugang' : 'offene Zugänge'}
-                        </strong>
-                        <p>{g.ports.map((p) => portNamen[p] || 'Port ' + p).join(', ')}</p>
-                    </div>
-                ))}
+                {/* Ein Kasten pro Warnung, nicht pro Gerät: ein Gerät mit Telnet
+                    und FTP soll beide Gründe zeigen, nicht nur "2 Zugänge". */}
+                {probleme.map((g) =>
+                    g.warnungen && g.warnungen.length > 0 ? (
+                        g.warnungen.map((w) => (
+                            <div key={g.host + '-' + w.port} className={'ergebnis ' + w.stufe}>
+                                <strong>
+                                    {g.name}: {portName(w.port, g.dienste)}
+                                </strong>
+                                <p>
+                                    {w.stufe === 'gefahr'
+                                        ? 'Sofort prüfen – dieser Dienst ist praktisch immer ausnutzbar.'
+                                        : 'Prüfen, ob dieser Dienst wirklich von außen erreichbar sein muss.'}
+                                    {g.dienste?.[w.port]?.version && ' · ' + g.dienste[w.port].version}
+                                </p>
+                            </div>
+                        ))
+                    ) : (
+                        <div key={g.host} className={'ergebnis ' + g.status}>
+                            <strong>
+                                {g.name}: {g.ports.length} offene Zugänge
+                            </strong>
+                            <p>{g.ports.map((p) => portName(p, g.dienste)).join(', ')}</p>
+                        </div>
+                    )
+                )}
             </Karte>
 
             {/* ---------- Alle Geräte ---------- */}
@@ -95,10 +139,19 @@ function Nmap() {
                             <td>
                                 {g.ports.length === 0 && <span className="grau">keine</span>}
                                 {g.ports.map((p) => (
-                                    <span key={p} className="port-pille" title={portNamen[p]}>{p}</span>
+                                    <span key={p} className="port-block">
+                                        <span
+                                            className={'port-pille' + ((g.warnungen || []).some((w) => w.port === p) ? ' risikoport ' + g.warnungen.find((w) => w.port === p).stufe : '')}
+                                            title={portName(p, g.dienste)}
+                                        >{p}</span>
+                                        {/* Version nur zeigen, wenn -sV wirklich eine gefunden hat */}
+                                        {g.dienste?.[p]?.version && (
+                                            <span className="dienst-version">{g.dienste[p].version}</span>
+                                        )}
+                                    </span>
                                 ))}
                             </td>
-                            <td className="nur-pc">{g.os}</td>
+                            <td className="nur-pc os-spalte">{g.os}</td>
                             <td className="rechts">
                                 <StatusPille status={g.status} />
                             </td>

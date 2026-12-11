@@ -36,14 +36,44 @@
 }
 
 /* ---------- Tabellen ---------- */
+/* Port und Version bleiben zusammen, damit die Zeile umbrechen darf */
+.port-block {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 6px;
+}
 .port-pille {
     display: inline-block;
-    margin-right: 6px;
     padding: 2px 8px;
     font-family: var(--mono);
     font-size: 12px;
     background: var(--karte-hell);
     border-radius: 6px;
+}
+/* Ports aus der Risikoliste bekommen dieselbe Farbe wie die Status-Pille.
+   Die Stufe ("warnung"/"gefahr") setzt --farbe; --riskofarbe ist der Rückfall,
+   falls keine Stufe bekannt ist. */
+.port-pille.risikoport {
+    color: var(--farbe, var(--riskofarbe, var(--text)));
+    background: transparent;
+    border: 1px solid var(--farbe, var(--riskofarbe, var(--rand)));
+}
+/* Betriebssystem: nmap liefert mit -O lange Trefferketten (z. B. mehrere
+   Gerätevorschläge in einem String). Ohne Umbruch schiebt so eine Zeile die
+   Status-Pille weg, deshalb hier umbrechen statt eine Breite zu erzwingen. */
+.os-spalte {
+    max-width: 240px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+
+/* Dienstversion aus -sV (-F: nur die 100 häufigsten Ports) */
+.dienst-version {
+    margin-left: 4px;
+    font-size: 11px;
+    color: var(--text-grau);
+    white-space: nowrap;
 }
 
 /* ---------- Handy ---------- */
