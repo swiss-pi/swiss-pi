@@ -16,7 +16,18 @@ COPY . .
 RUN npm run build
 
 # ---------- stage 2: serve ----------
-FROM nginx:stable-alpine
+# nginx:alpine (mainline), NOT nginx:stable-alpine: the stable tag currently
+# ships nginx 1.30.9 which segfaults (exit 139) on aarch64/musl here - it fails
+# even `nginx -t` on the stock image with no custom config. Mainline is fine.
+FROM nginx:alpine
+
+# Run nginx worker processes as root. The scanner writes scan events with mode
+# 0600 (root only), so the default "nginx" worker user cannot read them and
+# returns 403 for /api/scans/<file>.json. The container only serves LAN-local
+# scan output, so this is an acceptable trade; the alternative is relaxing the
+# scanner's file permissions.
+RUN sed -i 's/^user .*/user  root;/' /etc/nginx/nginx.conf \
+ && grep -q '^user  root;' /etc/nginx/nginx.conf
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html

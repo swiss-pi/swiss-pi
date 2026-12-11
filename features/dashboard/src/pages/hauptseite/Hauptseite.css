@@ -179,3 +179,10 @@ code,
         display: none;
     }
 }
+
+/* Kleiner Hinweis, dass Beispieldaten statt echter Scandaten gezeigt werden */
+.mock-hinweis-klein {
+    margin: 2px 0 8px;
+    color: var(--text-grau);
+    font-size: 12px;
+}

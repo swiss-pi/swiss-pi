@@ -64,3 +64,14 @@
         width: 100%;
     }
 }
+
+/* Hinweis, dass Beispieldaten statt echter Scandaten gezeigt werden */
+.mock-hinweis {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--rand);
+    border-left: 3px solid var(--medium);
+    border-radius: 6px;
+    color: var(--text-grau);
+    font-size: 13px;
+}

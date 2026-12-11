@@ -4,7 +4,8 @@ import StatusPille from '../../components/ui/StatusPille.jsx'
 import Tabelle from '../../components/ui/Tabelle.jsx'
 import Button from '../../components/ui/Button.jsx'
 import ScanFenster, { scanArten } from './ScanFenster.jsx'
-import { nmapErgebnisse, portNamen, scanVerlauf } from '../../data/mockDaten.js'
+import { portNamen, scanVerlauf } from '../../data/mockDaten.js'
+import useNmapDaten from '../../hooks/useNmapDaten.js'
 import './Nmap.css'
 
 function Nmap() {
@@ -12,6 +13,9 @@ function Nmap() {
     const [fensterOffen, setFensterOffen] = useState(false)
     const [laeuft, setLaeuft] = useState(false)
     const [verlauf, setVerlauf] = useState(scanVerlauf)
+
+    // Echte Scan-Ergebnisse aus den nmap-Events; fällt auf Mock-Daten zurück.
+    const { daten: nmapErgebnisse, istMock } = useNmapDaten()
 
     // Geräte, bei denen etwas nicht passt
     const probleme = nmapErgebnisse.filter((g) => g.status !== 'sicher')
@@ -47,6 +51,13 @@ function Nmap() {
                     {laeuft ? 'Scan läuft …' : 'Scan starten'}
                 </Button>
             </header>
+
+            {/* Hinweis, wenn keine echten Scandaten verfügbar sind */}
+            {istMock && (
+                <p className="mock-hinweis">
+                    Beispieldaten – noch keine Ergebnisse vom Scanner geladen.
+                </p>
+            )}
 
             {/* ---------- Ergebnisse ---------- */}
             <Karte titel="Letzte Ergebnisse">
