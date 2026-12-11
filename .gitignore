@@ -227,6 +227,9 @@ __marimo__/
 .DS_Store
 *.env
 
+# Nmap output logs
+nmap-container/output
+nmap-container/logs
 
 #!Things I REALLY do not want published
 browser_history
