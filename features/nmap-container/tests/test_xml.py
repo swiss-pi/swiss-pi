@@ -90,10 +90,14 @@ def test_handle_xml_default_output_directory_follows_setting(tmp_path, monkeypat
     assert len(events_in(tmp_path / "late")) == 1
 
 
-def test_no_hosts_writes_nothing_but_succeeds(tmp_path):
+def test_no_hosts_writes_an_error_event(tmp_path):
     path = write_file(tmp_path / "scan.xml", nmap_xml(""))
     assert nmapscript.handle_xml(path, str(tmp_path / "out")) is True
-    assert events_in(tmp_path / "out") == []
+    [event] = events_in(tmp_path / "out")
+    assert event["error"]["has_error"] is True
+    assert event["error"]["message"] == "Scan result contains no host entries"
+    assert event["payload"] == {}
+    assert event["network"]["destination_ip"] is None
 
 
 def test_host_without_address_is_flagged(tmp_path):

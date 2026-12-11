@@ -141,3 +141,65 @@ def test_schedule_with_only_invalid_entries_uses_last_known_good(write_config):
 def test_timeout_validation(write_config, value, expected):
     write_config(config_with(timeout=value), last_known_good=config_with(timeout=-1))
     assert nmapscript.load_config()["timeout"] == expected
+
+
+# ___ missing entries are reported (not silently replaced) ___
+ALL_KEYS = ["scan", "mode", "interval_seconds", "schedule", "target", "flags", "ping-scan-flags", "timeout"]
+
+
+@pytest.mark.parametrize("key", ALL_KEYS)
+def test_missing_entry_in_user_config_is_reported(write_config, caplog, key):
+    user = config_with()
+    del user[key]
+    write_config(user, last_known_good=config_with())
+    nmapscript.load_config()
+    assert f"Configuration entry '{key}' is missing in the user configuration" in caplog.text
+    assert f"Using the last known good value for '{key}'" in caplog.text
+    assert "wrong format" not in caplog.text
+
+
+@pytest.mark.parametrize("key", ALL_KEYS)
+def test_missing_entry_in_both_files_reports_both_and_the_default(write_config, caplog, key):
+    user = config_with()
+    del user[key]
+    write_config(user, last_known_good=user)
+    nmapscript.load_config()
+    assert f"Configuration entry '{key}' is missing in the user configuration" in caplog.text
+    assert f"Configuration entry '{key}' is missing in the last known good configuration" in caplog.text
+    assert f"No valid value for '{key}'. Using the default" in caplog.text
+
+
+@pytest.mark.parametrize("key", ALL_KEYS)
+def test_missing_entry_in_last_known_good_is_reported_when_user_config_is_missing(write_config, caplog, key):
+    last_known_good = config_with()
+    del last_known_good[key]
+    write_config(last_known_good=last_known_good)
+    nmapscript.load_config()
+    assert f"Configuration entry '{key}' is missing in the last known good configuration" in caplog.text
+
+
+def test_missing_mode_is_not_reported_as_wrong_format(write_config, caplog):
+    user = config_with()
+    del user["mode"]
+    write_config(user)
+    assert nmapscript.load_config()["mode"] == "interval"
+    assert "'mode' is missing" in caplog.text
+    assert "wrong format" not in caplog.text
+
+
+def test_empty_mode_is_reported_as_wrong_format(write_config, caplog):
+    write_config(config_with(mode=""))
+    nmapscript.load_config()
+    assert "'mode' has the wrong format" in caplog.text
+    assert "'mode' is missing" not in caplog.text
+
+
+@pytest.mark.parametrize("missing", ["user", "last_known_good"])
+def test_one_config_file_missing_still_gives_a_working_config(write_config, missing):
+    if missing == "user":
+        write_config(last_known_good=config_with(target=["10.0.0.5"]))
+    else:
+        write_config(config_with(target=["10.0.0.5"]))
+    config = nmapscript.load_config()
+    assert config["scan"] is True
+    assert config["target"] == ["10.0.0.5"]

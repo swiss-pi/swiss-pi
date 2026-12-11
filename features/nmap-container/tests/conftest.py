@@ -11,6 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import nmapscript  # noqa: E402
 
+REAL_GET_LOCAL_NETWORKS = nmapscript.get_local_networks
+# Fake local interfaces, so the tests don't depend on the network of the machine running them
+LOCAL_NETWORKS = [
+    nmapscript.ipaddress.ip_network("127.0.0.0/8"),
+    nmapscript.ipaddress.ip_network("10.0.0.0/8"),
+    nmapscript.ipaddress.ip_network("::1/128"),
+]
+
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -20,6 +28,7 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(nmapscript, "SCAN_OUTPUT_DIRECTORY", str(tmp_path / "output"))
     monkeypatch.setattr(nmapscript, "SCAN_WORK_DIRECTORY", str(tmp_path / "work"))
     monkeypatch.setattr(nmapscript, "KILL_GRACE_SECONDS", 1)
+    monkeypatch.setattr(nmapscript, "get_local_networks", lambda: list(LOCAL_NETWORKS))
     nmapscript.STOP.clear()
     yield
     nmapscript.STOP.clear()

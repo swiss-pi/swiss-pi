@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import nmapscript
-from conftest import HOST_LOCALHOST_PING, HOST_WITH_PORTS, nmap_xml, write_file
+from conftest import HOST_LOCALHOST_PING, HOST_WITH_PORTS, REAL_GET_LOCAL_NETWORKS, nmap_xml, write_file
 
 # A fake nmap that writes a ping scan with one host for -sn runs and a port scan otherwise
 FAKE_NMAP_OK = f"""
@@ -142,10 +142,70 @@ def test_scan_cycle_ipv6_uses_dash_6(fake_nmap, tmp_path):
     assert all("-6" in call for call in calls)
 
 
-def test_scan_cycle_no_devices_up(fake_nmap):
+def output_events() -> list[dict]:
+    return [json.loads(p.read_text()) for p in Path(nmapscript.SCAN_OUTPUT_DIRECTORY).glob("*.json")]
+
+
+def test_scan_cycle_no_devices_up_writes_error_event(fake_nmap):
     fake_nmap(f"open(xml_path, 'w').write({nmap_xml('')!r})")
     assert nmapscript.run_scan_cycle(sanitized()) is True
-    assert list(Path(nmapscript.SCAN_OUTPUT_DIRECTORY).glob("*.json")) == []
+    [event] = output_events()
+    assert event["error"] == {"has_error": True, "message": "No active hosts found", "raw_log": "127.0.0.1"}
+    assert event["payload"] == {}
+    assert event["metadata"]["tool"] == "nmap"
+
+
+# ___ targets that don't exist on a local interface ___
+def test_scan_cycle_skips_nonexistent_subnet(fake_nmap, tmp_path, caplog):
+    record = tmp_path / "calls.jsonl"
+    fake_nmap(
+        f"with open({str(record)!r}, 'a') as r: r.write(__import__('json').dumps(args) + '\\n')\n" + FAKE_NMAP_OK
+    )
+    nmapscript.run_scan_cycle(sanitized(target=["192.168.77.0/24", "127.0.0.1"]))
+    ping_call = json.loads(record.read_text().splitlines()[0])
+    assert "192.168.77.0/24" not in ping_call
+    assert ping_call[-1] == "127.0.0.1"
+    assert "'192.168.77.0/24' skipped: the subnet does not exist" in caplog.text
+
+
+def test_scan_cycle_without_existing_target_does_not_start_nmap(fake_nmap, tmp_path, caplog):
+    marker = tmp_path / "nmap-was-called"
+    fake_nmap(f"open({str(marker)!r}, 'w').close()")
+    assert nmapscript.run_scan_cycle(sanitized(target=["192.168.77.0/24", "fd00::/120"])) is False
+    assert not marker.exists()
+    [event] = output_events()
+    assert event["error"]["has_error"] is True
+    assert "none of the targets exists" in event["error"]["message"]
+    assert event["error"]["raw_log"] == "192.168.77.0/24, fd00::/120"
+
+
+@pytest.mark.parametrize(
+    ("target", "exists"),
+    [("10.1.2.3", True), ("10.0.0.0/16", True), ("10.0.0.0/7", True), ("11.0.0.1", False), ("::1", True), ("::2", False)],
+)
+def test_filter_existing_targets(target, exists):
+    assert nmapscript.filter_existing_targets([target]) == ([target] if exists else [])
+
+
+def test_unknown_local_networks_do_not_block_the_scan(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(nmapscript, "get_local_networks", REAL_GET_LOCAL_NETWORKS)
+    monkeypatch.setattr(nmapscript, "IP_BINARY", str(tmp_path / "no-ip-binary"))
+    assert nmapscript.filter_existing_targets(["192.168.77.0/24"]) == ["192.168.77.0/24"]
+    assert "Local networks could not be determined" in caplog.text
+
+
+def test_get_local_networks_parses_ip_output(monkeypatch, tmp_path):
+    fake_ip = tmp_path / "fake-ip"
+    fake_ip.write_text(
+        "#!/bin/sh\n"
+        "echo '1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever'\n"
+        "echo '1: lo    inet6 ::1/128 scope host noprefixroute \\       valid_lft forever'\n"
+        "echo '2: eth0    inet 192.168.0.117/24 brd 192.168.0.255 scope global eth0\\       valid_lft 1sec'\n"
+        "echo '2: eth0    inet6 fe80::f4a8:5bba:6043:feaf/64 scope link \\       valid_lft forever'\n"
+    )
+    fake_ip.chmod(0o755)
+    monkeypatch.setattr(nmapscript, "IP_BINARY", str(fake_ip))
+    assert [str(n) for n in REAL_GET_LOCAL_NETWORKS()] == ["127.0.0.0/8", "::1/128", "192.168.0.0/24", "fe80::/64"]
 
 
 def test_scan_cycle_ping_scan_fails(fake_nmap, caplog):

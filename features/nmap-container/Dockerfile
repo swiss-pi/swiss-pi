@@ -79,9 +79,10 @@ WORKDIR /app
 ENV TZ=UTC \
     PYTHONUNBUFFERED=1
 RUN mkdir -p /app/output /app/logs /app/work
-COPY nmap.json .
-COPY nmap.lastknowngood.json .
-COPY nmapscript.py .
+# Wildcard: a missing nmap.json / nmap.lastknowngood.json must not break the build.
+# nmapscript.py checks the files at runtime and falls back to the other file (or safe defaults).
+# The glob shares the COPY with nmapscript.py, so it may also match nothing at all
+COPY nmapscript.py nmap*.json ./
 RUN chmod 700 nmapscript.py
 
 ENTRYPOINT [ "python3", "./nmapscript.py" ]

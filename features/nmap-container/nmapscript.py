@@ -38,6 +38,7 @@ LOG_LEVEL = os.environ.get("NMAP_LOG_LEVEL", "INFO").upper()
 # NMAP_RUN_ONCE=1: load the config, scan once (if enabled) and exit. Useful for testing
 RUN_ONCE = os.environ.get("NMAP_RUN_ONCE") == "1"
 NMAP_BINARY = "nmap"
+IP_BINARY = "ip"
 
 LOG_MAX_BYTES = 5 * 1024 * 1024  # FIFO: when the file is full the oldest entries are dropped
 LOG_BACKUP_COUNT = 2
@@ -312,27 +313,39 @@ def load_config() -> SanitizedConfig:
     using_last_known_good = config is None
     if config is None:
         log.info("Proceeding with the last known good configuration")
-        config = get_last_known_good() or {}
+        config = get_last_known_good()
 
     known_keys = {entry.key for entry in CONFIG_ENTRIES}
-    for key in config:
+    for key in config or {}:
         if key not in known_keys:
             log.warning("Unknown configuration entry %r ignored", key)
 
+    def lookup(source: dict[str, JSON] | None, name: str, entry: ConfigEntry) -> object | None:
+        """Validated value of `entry` in `source`. Warns if the entry is missing or has the wrong format."""
+        if source is None:
+            return None  # the file itself is missing / broken, that was already logged
+        if entry.key not in source:
+            log.warning("Configuration entry '%s' is missing in the %s", entry.key, name)
+            return None
+        value = entry.validate(source[entry.key])
+        if value is None:
+            log.warning("Configuration entry '%s' has the wrong format in the %s", entry.key, name)
+        return value
+
     resolved: dict[str, object] = {}
     for entry in CONFIG_ENTRIES:
-        value = entry.validate(config[entry.key]) if entry.key in config else None
-
-        if value is None and not using_last_known_good:
-            if entry.key in config:
-                log.warning("Configuration entry '%s' has the wrong format. Using the last known good value", entry.key)
-            fallback = get_last_known_good()
-            if fallback is not None and entry.key in fallback:
-                value = entry.validate(fallback[entry.key])
+        if using_last_known_good:
+            value = lookup(config, "last known good configuration", entry)
+        else:
+            value = lookup(config, "user configuration", entry)
+            if value is None:
+                value = lookup(get_last_known_good(), "last known good configuration", entry)
+                if value is not None:
+                    log.warning("Using the last known good value for '%s': %s", entry.key, json.dumps(value))
 
         if value is None:
             value = entry.default()
-            log.debug("No valid value for '%s', using the default %r", entry.key, value)
+            log.warning("No valid value for '%s'. Using the default %s", entry.key, json.dumps(value))
 
         resolved[entry.field] = value
 
@@ -655,6 +668,76 @@ def prepare_work_directory() -> None:
                 os.unlink(entry.path)
 
 
+type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+INTERFACE_ADDRESS = re.compile(r"\binet6?\s+(\S+)")
+
+
+def get_local_networks() -> list[Network] | None:
+    """Networks of the local interfaces (from `ip -o addr show`). None if they can't be determined."""
+    try:
+        result = subprocess.run(
+            [IP_BINARY, "-o", "addr", "show"], stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=True
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("Local networks could not be determined (%s). Targets are not checked", e)
+        return None
+
+    networks: list[Network] = []
+    for address in INTERFACE_ADDRESS.findall(result.stdout.decode("utf-8", errors="replace")):
+        with contextlib.suppress(ValueError):
+            network = ipaddress.ip_network(address, strict=False)
+            if network not in networks:
+                networks.append(network)
+    if len(networks) == 0:
+        log.warning("No local networks found. Targets are not checked")
+        return None
+    return networks
+
+
+def filter_existing_targets(targets: list[str]) -> list[str]:
+    """Drops targets that are not part of a network of a local interface: nmap would only
+    waste time on them and end with inconclusive errors."""
+    local_networks = get_local_networks()
+    if local_networks is None:
+        return targets
+
+    existing: list[str] = []
+    for target in targets:
+        network = ipaddress.ip_network(target, strict=False)
+        if any(network.version == local.version and network.overlaps(local) for local in local_networks):
+            existing.append(target)
+        else:
+            log.warning("Target %r skipped: the subnet does not exist on any local interface", target)
+    return existing
+
+
+def write_error_event(message: str, raw_log: str | None = None, output_directory: str | None = None) -> bool:
+    """Writes an event without scan data, so the backend sees that a scan cycle produced no results."""
+    if output_directory is None:
+        output_directory = SCAN_OUTPUT_DIRECTORY
+    event_id = str(uuid.uuid4())
+    event: dict[str, JSON] = {
+        "metadata": {
+            "event_id": event_id,
+            "timestamp": utc_now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "tool": "nmap",
+            "event_type": "scan",
+            "severity": "info",
+        },
+        "network": {"source_ip": None, "source_port": None, "destination_ip": None, "destination_port": None},
+        "payload": {},
+        "error": {"has_error": True, "message": message, "raw_log": raw_log},
+    }
+    try:
+        os.makedirs(output_directory, exist_ok=True)
+        write_json_atomic(os.path.join(output_directory, event_id + ".json"), event)
+    except OSError as e:
+        log.error("Error event %s could not be written: %s", event_id, e.strerror)
+        return False
+    log.info("Error event %s written: %s", event_id, message)
+    return True
+
+
 def run_scan_cycle(config: SanitizedConfig) -> bool:
     try:
         prepare_work_directory()
@@ -664,12 +747,18 @@ def run_scan_cycle(config: SanitizedConfig) -> bool:
 
     timeout = adjust_timeout(config["timeout"], config["flags"])
 
-    devices = scan_for_active_devices(config["target"], config["ping_scan_flags"])
+    targets = filter_existing_targets(config["target"])
+    if len(targets) == 0:
+        log.error("None of the targets exists on a local interface. Scan aborted")
+        write_error_event("No scan: none of the targets exists on a local interface", ", ".join(config["target"]))
+        return False
+
+    devices = scan_for_active_devices(targets, config["ping_scan_flags"])
     if devices is None:
         return False
     if len(devices) == 0:
-        log.info("No active devices found. Nothing to scan")
-        return True
+        log.warning("No active devices found. Nothing to scan")
+        return write_error_event("No active hosts found", ", ".join(targets))
 
     xml_paths = scan_devices(devices, config["flags"], timeout)
     log.info("Scan finished: %d of %d device(s) scanned successfully", len(xml_paths), len(devices))
@@ -775,8 +864,9 @@ def handle_xml(path: str, output_directory: str | None = None) -> bool:
     run_info = get_run_info(root)
     hosts = root.findall("host")
     if len(hosts) == 0:
-        log.warning("Scan result '%s' contains no host entries. No JSON was written", path)
-        return True
+        log.warning("Scan result '%s' contains no host entries", path)
+        arguments = run_info["arguments"] if isinstance(run_info["arguments"], str) else None
+        return write_error_event("Scan result contains no host entries", arguments, output_directory)
 
     written = 0
     invalid = 0
