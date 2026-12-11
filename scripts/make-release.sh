@@ -254,7 +254,56 @@ Danach \`ssh root@<adresse>\` (nur Schluessel, Passwortanmeldung ist aus).
 Immer noch kein Passwort? Dann ueber Konsole \`passwd root\` ausfuehren -
 pflicht, bevor irgendein Dienst mit Passwortauthentifizierung nutzbar ist.
 
-## 5. Container-Stack
+## 5. Pakete installieren
+
+Das Release enthaelt nur Konfiguration, **keine Pakete**. WLAN, Docker, chrony
+und Co. sind nachinstalliert worden und liegen nicht im apkovl - die
+Konfiguration verweist aber darauf. Ohne diesen Schritt scheitert
+\`docker compose\` mit "command not found", der WLAN-Stack fehlt und der
+Symlink \`/etc/runlevels/default/docker\` zeigt ins Leere.
+
+Die Soll-Liste steht schon im Release: \`/etc/apk/world\`.
+
+\`\`\`sh
+# nach dem ersten Boot, als root, mit Internet (Ethernet-DHCP genuegt)
+apk update
+# Pakete einzeln aus der Liste installieren
+for p in \$(grep -v '^#' /etc/apk/world); do apk add "\$p"; done
+\`\`\`
+
+Erwartet: 12 Eintraege in \`world\`, danach rund 79 Pakete
+(\`apk info | wc -l\`).
+
+**Alternative ohne Internet**: nur moeglich, wenn das Release die Pakete
+mitbringt (\`swiss-pi-apks-$VERSION.tar.gz\`). Fehlt dieses Asset, bleibt nur
+der Mirror - die Pakete sind **nicht** im Konfigurations-Archiv enthalten.
+
+Falls vorhanden, vor dem ersten Boot auf p1 entpacken:
+
+\`\`\`sh
+tar -xzf swiss-pi-apks-$VERSION.tar.gz -C /pfad/zu/p1/apks
+\`\`\`
+
+Der lokale Pfad steht bereits als erste Quelle in \`/etc/apk/repositories\`,
+damit laesst sich ohne Netz installieren:
+
+\`\`\`sh
+for p in \$(grep -v '^#' /etc/apk/world); do
+    apk add --no-cache --repository /media/LABEL=ALPINE/apks "\$p"
+done
+\`\`\`
+
+Pruefen:
+
+\`\`\`sh
+command -v wpa_supplicant iw docker dockerd    # alle vorhanden?
+rc-service docker status                       # sollte "started" sein
+\`\`\`
+
+Hinweis: Die Versionen kommen vom Mirror und sind damit die aktuellen, nicht
+zwangslaeufig die zum Bauzeitpunkt verwendeten (Alpine $ALPINE).
+
+## 6. Container-Stack
 
 \`\`\`
 mkdir -p /mnt/docker/nmap-config /mnt/docker/nmap-data/{output,logs,work}
