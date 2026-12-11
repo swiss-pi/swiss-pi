@@ -314,6 +314,10 @@ def load_config() -> SanitizedConfig:
     if config is None:
         log.info("Proceeding with the last known good configuration")
         config = get_last_known_good()
+    # Neither file is usable: every entry falls back to its default, so a warning per entry would only be noise
+    no_config_file = config is None
+    if no_config_file:
+        log.warning("No usable configuration file. Using the defaults (scanning is disabled)")
 
     known_keys = {entry.key for entry in CONFIG_ENTRIES}
     for key in config or {}:
@@ -345,7 +349,8 @@ def load_config() -> SanitizedConfig:
 
         if value is None:
             value = entry.default()
-            log.warning("No valid value for '%s'. Using the default %s", entry.key, json.dumps(value))
+            if not no_config_file:
+                log.warning("No valid value for '%s'. Using the default %s", entry.key, json.dumps(value))
 
         resolved[entry.field] = value
 

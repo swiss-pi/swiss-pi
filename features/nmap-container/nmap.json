@@ -3,8 +3,8 @@
     "mode": "interval",
     "interval_seconds": 3600,
     "schedule": [],
-    "target": ["192.168.0.1"],
-    "flags": ["-T4"],
-    "ping-scan-flags": [],
+    "target": ["192.168.0.0/24"],
+    "flags": ["-T4", "-F"],
+    "ping-scan-flags": ["-T4"],
     "timeout": -1
 }

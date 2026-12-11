@@ -4,7 +4,7 @@
     "interval_seconds": 3600,
     "schedule": [],
     "target": ["127.0.0.1"],
-    "flags": ["-T4", "-sn"],
+    "flags": ["-T4", "-F"],
     "ping-scan-flags": [],
     "timeout": -1
 }

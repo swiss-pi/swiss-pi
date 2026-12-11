@@ -69,8 +69,12 @@ def test_config_with_utf8_bom_is_accepted(write_config):
     assert config["target"] == ["10.9.9.9"]
 
 
-def test_both_files_missing_gives_safe_defaults():
+def test_both_files_missing_gives_safe_defaults(caplog):
     config = nmapscript.load_config()
+    # one summary warning instead of one per entry
+    assert "No usable configuration file. Using the defaults" in caplog.text
+    assert "No valid value for" not in caplog.text
+    assert "is missing in the" not in caplog.text
     assert config["scan"] is False
     assert config["mode"] == "interval"
     assert config["interval_seconds"] == 3600
@@ -203,3 +207,10 @@ def test_one_config_file_missing_still_gives_a_working_config(write_config, miss
     config = nmapscript.load_config()
     assert config["scan"] is True
     assert config["target"] == ["10.0.0.5"]
+
+
+def test_both_files_broken_gives_one_warning(write_config, caplog):
+    write_config(raw_user="{", last_known_good=[1, 2])
+    assert nmapscript.load_config()["scan"] is False
+    assert "No usable configuration file. Using the defaults" in caplog.text
+    assert "No valid value for" not in caplog.text
