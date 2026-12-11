@@ -1,0 +1,283 @@
+#!/bin/sh
+# make-release.sh - baut ein schluessel- und passwortfreies Release der
+# Swiss-Pi-Konfiguration zum Wiederherstellen auf einem fremden Pi.
+#
+# Laeuft AUF dem Pi als root. Wird vom Laptop nach /tmp kopiert (die
+# Skripte werden versioniert, aber der Pi braucht keinen Git-Zugang).
+#
+#   sh /tmp/make-release.sh 0.1
+#
+# Ergebnis in /mnt/docker/build/release/<version>/:
+#   swiss-pi-boot-<version>.tar.gz     Boot-Partition (Kernel, dtbs, modloop)
+#   swiss-pi-config-<version>.tar.gz   sanitisiertes Konfig-Overlay
+#   manifest.json                      SHA256, Versionen, Quell-Commit
+#   restore.md                         generierte Wiederherstellungsanleitung
+#
+# Nichts wird hochgeladen. Das gh-Kommando steht am Ende in der Ausgabe.
+
+set -eu
+
+VERSION="${1:-}"
+if [ -z "$VERSION" ]; then
+    echo "usage: $0 <version>   z. B. $0 0.1" >&2
+    exit 1
+fi
+
+MEDIA="/media/LABEL=ALPINE"
+WORK="/tmp/make-release.$$"
+OUT="/mnt/docker/build/release/$VERSION"
+
+log() { printf '==> %s\n' "$*"; }
+die() { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
+
+trap 'rm -rf "$WORK"' EXIT INT TERM
+
+# ---------------------------------------------------------------- Vorbedingungen
+[ -f "$MEDIA/swiss-pi.apkovl.tar.gz" ] || die "kein apkovl unter $MEDIA - zuerst 'lbu commit -d'"
+command -v sha256sum >/dev/null || die "sha256sum fehlt"
+
+# Das laufende System muss gepinnt sein, sonst archivieren wir einen Zwischenstand.
+log "pruefe auf nicht gespeicherte Aenderungen"
+if [ -n "$(lbu status 2>/dev/null)" ]; then
+    lbu status >&2
+    die "lbu hat offene Aenderungen - 'lbu commit -d' ausfuehren, sonst weicht das Release vom System ab"
+fi
+
+mkdir -p "$WORK/overlay" "$WORK/boot" "$OUT"
+
+# --------------------------------------------------------- Overlay (aus der Karte)
+# Wichtig: aus dem committeten apkovl, NICHT aus dem laufenden Overlay. Das
+# laufende /etc kann Aenderungen enthalten, die beim naechsten Commit verworfen
+# werden - genau das ist schon einmal passiert.
+log "entpacke das committete Overlay"
+tar -xzf "$MEDIA/swiss-pi.apkovl.tar.gz" -C "$WORK/overlay"
+
+[ -d "$WORK/overlay/etc" ] || die "Overlay enthaelt kein etc/"
+
+# ------------------------------------------------------------ Secrets entfernen
+# Diese Dateien kommen nicht ins Release - sie werden beim ersten Boot neu
+# erzeugt oder sind nur fuer dieses eine Geraet bedeutsam:
+#   ssh_host_*_key   sshd ruft beim Start 'ssh-keygen -A' auf
+#   authorized_keys  gehoert dem Betreiber, nicht dem Release
+#   wpa_supplicant.conf  enthaelt das WLAN-Passwort
+log "entferne Geraete- und Zugangsgeheimnisse"
+rm -f "$WORK/overlay"/etc/ssh/ssh_host_rsa_key \
+      "$WORK/overlay"/etc/ssh/ssh_host_ecdsa_key \
+      "$WORK/overlay"/etc/ssh/ssh_host_ed25519_key
+rm -f "$WORK/overlay"/etc/ssh/ssh_host_rsa_key.pub \
+      "$WORK/overlay"/etc/ssh/ssh_host_ecdsa_key.pub \
+      "$WORK/overlay"/etc/ssh/ssh_host_ed25519_key.pub
+rm -f "$WORK/overlay"/root/.ssh/authorized_keys
+rm -f "$WORK/overlay"/etc/wpa_supplicant/wpa_supplicant.conf
+
+# --------------------------------------------------------- root-Passwort leeren
+# Der Hash des Betreibers darf nicht ins Release. root bekommt ein leeres
+# Passwortfeld: 'passwd root' kann dann ohne alte Passwortabfrage gesetzt
+# werden, und über SSH ist eine Anmeldung mit Passwort trotzdem nicht moeglich
+# (PermitRootLogin prohibit-password in sshd_config).
+if [ -f "$WORK/overlay/etc/shadow" ]; then
+    log "leere den root-Hash in etc/shadow"
+    awk -F: 'BEGIN{OFS=":"} $1=="root"{$2=""} {print}' \
+        "$WORK/overlay/etc/shadow" > "$WORK/shadow.new"
+    cat "$WORK/shadow.new" > "$WORK/overlay/etc/shadow"
+    chmod 640 "$WORK/overlay/etc/shadow"
+fi
+
+# --------------------------------------------------------------- sshd absichern
+SSHD="$WORK/overlay/etc/ssh/sshd_config"
+[ -f "$SSHD" ] || die "sshd_config fehlt im Overlay"
+if ! grep -qE '^[[:space:]]*PasswordAuthentication[[:space:]]+no' "$SSHD"; then
+    printf '\n# Vom Release erzwungen: Passwortanmeldung ist aus, nur Schluessel.\nPasswordAuthentication no\n' >> "$SSHD"
+fi
+
+# ------------------------------------------------------- leere Verzeichnisse da
+# Ohne authorized_keys-Verzeichnis scheitert der sshd nicht, aber der Nutzer
+# soll die Datei anlegen koennen, ohne vorher mkdir zu brauchen.
+mkdir -p "$WORK/overlay/root/.ssh"
+chmod 700 "$WORK/overlay/root/.ssh"
+
+# ------------------------------------------------------------------ Boot-Teil
+log "sammle die Boot-Partition"
+cd "$MEDIA"
+COPYLIST="$WORK/bootfiles.txt"
+: > "$COPYLIST"
+# Kernel, Modloop, Initramfs und Bootloader - nur vorhandene Dateien listen.
+for f in start4.elf bootcode.bin config.txt cmdline.txt usercfg.txt \
+         boot/vmlinuz-rpi boot/modloop-rpi boot/initramfs-rpi \
+         boot/System.map-rpi boot/config-rpi; do
+    [ -f "$f" ] && echo "$f" >> "$COPYLIST"
+done
+# Alle Device-Trees
+find . -maxdepth 2 -name '*.dtb' -type f >> "$COPYLIST"
+# Der Bootloader braucht overlays/ fuer die Standard-Huebe.
+[ -d overlays ] && find overlays -type f >> "$COPYLIST"
+
+[ -s "$COPYLIST" ] || die "keine Boot-Dateien gefunden"
+FILE_COUNT=$(wc -l < "$COPYLIST")
+log "  $FILE_COUNT Boot-Dateien"
+cd - >/dev/null
+
+# ---------------------------------------------------------------- Archive bauen
+log "packe die Archive"
+tar -czf "$OUT/swiss-pi-boot-$VERSION.tar.gz" -C "$MEDIA" -T "$COPYLIST"
+tar -czf "$OUT/swiss-pi-config-$VERSION.tar.gz" -C "$WORK/overlay" .
+# Zusaetzlich das fertige, sanitisierte apkovl unter dem Namen, den Alpine
+# erwartet. Das Overlay direkt zu entpacken und neu zu packen scheitert unter
+# Windows/macOS an den absoluten Symlinks - damit ist das Einsetzen ein cp.
+tar -czf "$OUT/swiss-pi.apkovl-$VERSION.tar.gz" -C "$WORK/overlay" .
+
+# --------------------------------------------------------------------- Pruefen
+log "pruefe, dass keine Geheimnisse im Release stecken"
+for A in swiss-pi-config swiss-pi.apkovl; do
+    BAD=$(tar -tzf "$OUT/$A-$VERSION.tar.gz" \
+          | grep -E 'ssh_host_.*_key|/authorized_keys|wpa_supplicant\.conf' || true)
+    if [ -n "$BAD" ]; then
+        echo "$BAD" >&2
+        die "$A-$VERSION.tar.gz enthaelt noch Geheimnisse - abbrechen"
+    fi
+done
+# shadow muss ein leeres Feld fuer root haben
+SH=$(tar -xzOf "$OUT/swiss-pi-config-$VERSION.tar.gz" ./etc/shadow 2>/dev/null \
+     || tar -xzOf "$OUT/swiss-pi-config-$VERSION.tar.gz" etc/shadow)
+echo "$SH" | awk -F: '$1=="root"{ if ($2!="") { print "root-Hash nicht leer" > "/dev/stderr"; exit 1 } }' \
+    || die "root-Hash wurde nicht geleert"
+
+# -------------------------------------------------------------------- Manifest
+ALPINE=$(cat /etc/alpine-release)
+KERNEL=$(uname -r)
+BOOT_SHA=$(sha256sum "$OUT/swiss-pi-boot-$VERSION.tar.gz"   | cut -d' ' -f1)
+CONF_SHA=$(sha256sum "$OUT/swiss-pi-config-$VERSION.tar.gz" | cut -d' ' -f1)
+BOOT_SIZE=$(wc -c < "$OUT/swiss-pi-boot-$VERSION.tar.gz")
+CONF_SIZE=$(wc -c < "$OUT/swiss-pi-config-$VERSION.tar.gz")
+CONF_FILES=$(tar -tzf "$OUT/swiss-pi-config-$VERSION.tar.gz" | grep -v '/$' | wc -l)
+APKOVL_SHA=$(sha256sum "$OUT/swiss-pi.apkovl-$VERSION.tar.gz" | cut -d' ' -f1)
+APKOVL_SIZE=$(wc -c < "$OUT/swiss-pi.apkovl-$VERSION.tar.gz")
+BUILT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+cat > "$OUT/manifest.json" <<EOF
+{
+  "version": "$VERSION",
+  "built_utc": "$BUILT",
+  "hostname": "$(hostname)",
+  "alpine_version": "$ALPINE",
+  "kernel": "$KERNEL",
+  "arch": "$(uname -m)",
+  "assets": {
+    "swiss-pi-boot-$VERSION.tar.gz":   { "sha256": "$BOOT_SHA", "bytes": $BOOT_SIZE },
+    "swiss-pi-config-$VERSION.tar.gz": { "sha256": "$CONF_SHA", "bytes": $CONF_SIZE },
+    "swiss-pi.apkovl-$VERSION.tar.gz": { "sha256": "$APKOVL_SHA", "bytes": $APKOVL_SIZE }
+  },
+  "config_files": $CONF_FILES,
+  "secrets_removed": [
+    "etc/ssh/ssh_host_rsa_key", "etc/ssh/ssh_host_ecdsa_key", "etc/ssh/ssh_host_ed25519_key",
+    "etc/ssh/ssh_host_rsa_key.pub", "etc/ssh/ssh_host_ecdsa_key.pub", "etc/ssh/ssh_host_ed25519_key.pub",
+    "root/.ssh/authorized_keys", "etc/wpa_supplicant/wpa_supplicant.conf"
+  ],
+  "root_password_hash": "cleared",
+  "sshd_password_auth": "no"
+}
+EOF
+
+# ------------------------------------------------------------------- restore.md
+cat > "$OUT/restore.md" <<EOF
+# Swiss-Pi $VERSION wiederherstellen
+
+Ziel: ein fremder Pi 5 kommt nach dem Flashen und einer Ethernet-Verbindung
+per SSH zugaenglich ans System. Passwort setzt sich jeder selbst.
+
+## 1. Karte flashen
+
+Alpine fuer Raspberry Pi (diskless, aarch64) auf die SD-Karte schreiben - die
+Karte muss zwei Partitionen haben:
+
+- p1, vfat, Label \`ALPINE\` (Boot)
+- p2, ext4, Label \`DOCKER\` (Docker-Daten)
+
+Ein reines \`dd\` des mitgelieferten Boot-Archivs genuegt \*\*nicht\*\*: p2 muss
+existieren, sonst scheitert der Docker-Daten-Hook beim Start.
+
+## 2. Boot-Dateien und Konfiguration einsetzen
+
+p1 mounten (\`/media/<user>/ALPINE\`) und entpacken:
+
+\`\`\`
+tar -xzf swiss-pi-boot-$VERSION.tar.gz -C /pfad/zu/p1
+# apkovl neu packen. Wichtig: die Dateien im Overlay sind ueberwiegend
+# absolute Symlinks (/etc/init.d/...). Deshalb auf dem Pi oder in einem
+# Linux-Terminal mit root entpacken - unter macOS/Windows schlaegt
+# das Extrahieren fehl und das Archiv bleibt unvollstaendig.
+sudo mkdir -p /tmp/apkovl
+sudo tar -xzf swiss-pi-config-$VERSION.tar.gz -C /tmp/apkovl
+sudo tar -czf /pfad/zu/p1/swiss-pi.apkovl.tar.gz -C /tmp/apkovl .
+\`\`\`
+
+Einfacher: das fertige \`swiss-pi.apkovl.tar.gz\` direkt aus dem Release
+verwenden, falls mitgeliefert. Dann entfaellt der Neubau.
+
+Pruefen:
+
+- p1/swiss-pi.apkovl.tar.gz vorhanden
+- p1/boot/vmlinuz-rpi, modloop-rpi, initramfs-rpi vorhanden
+- p1/config.txt, cmdline.txt, start4.elf vorhanden
+
+## 3. Erster Start
+
+Netzwerkkabel einstecken, Strom an. \`eth0\` bezieht per DHCP eine Adresse
+(\`/etc/network/interfaces\` ist bereits auf dhcp konfiguriert).
+
+Adresse im Router nachsehen oder per ARP suchen:
+
+\`\`\`
+arp -a | grep -i 2c:cf:67     # Raspberry-Pi-OUI
+\`\`\`
+
+## 4. Zugang herstellen
+
+SSH ist erreichbar, aber root hat kein Passwort und keinen Schluessel -
+deshalb gibt es nichts, womit man sich anmelden koennte. Zwei Wege:
+
+**a) Konsole (Bildschirm + Tastatur oder seriell 115200 8N1)**
+
+\`\`\`
+root        # leeres Passwort, wird ohne Rueckfrage akzeptiert
+passwd root # neues Passwort setzen
+\`\`\`
+
+**b) Schluessel auf die Karte legen, dann booten**
+
+Vor dem ersten Start \`root/.ssh/authorized_keys\` in das apkovl legen, oder
+nach dem ersten Start die p1-Karte am Rechner mounten und
+\`/etc/apk/protected_paths.d/lbu.list\` beachten.
+
+Danach \`ssh root@<adresse>\` (nur Schluessel, Passwortanmeldung ist aus).
+
+Immer noch kein Passwort? Dann ueber Konsole \`passwd root\` ausfuehren -
+pflicht, bevor irgendein Dienst mit Passwortauthentifizierung nutzbar ist.
+
+## 5. Container-Stack
+
+\`\`\`
+mkdir -p /mnt/docker/nmap-config /mnt/docker/nmap-data/{output,logs,work}
+cd /pfad/zu/swiss-pi/features
+docker compose up -d --build
+\`\`\`
+
+Dashboard: \`http://<adresse>:8080/\`
+
+## Bezugsgroessen dieses Releases
+
+| Datei | Bytes | SHA256 |
+|---|---|---|
+| swiss-pi-boot-$VERSION.tar.gz | $BOOT_SIZE | \`$BOOT_SHA\` |
+| swiss-pi-config-$VERSION.tar.gz | $CONF_SIZE | \`$CONF_SHA\` |
+
+Alpine \`$ALPINE\`, Kernel \`$KERNEL\`, gebaut $BUILT.
+EOF
+
+# ---------------------------------------------------------------------- Ausgabe
+log "fertig: $OUT"
+ls -l "$OUT"
+echo
+echo "Nach dem Pruefen hochladen (vom Laptop, mit gh):"
+echo "  gh release create v$VERSION $OUT/*.tar.gz $OUT/manifest.json $OUT/restore.md \\"
+echo "      --repo swiss-pi/swiss-pi --title \"Swiss-Pi OS v$VERSION\" --notes-file $OUT/restore.md"

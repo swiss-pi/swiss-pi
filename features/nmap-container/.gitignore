@@ -1,0 +1,4 @@
+output/
+logs/
+work/
+.pytest_cache/

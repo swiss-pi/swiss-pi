@@ -1,0 +1,51 @@
+# Swiss-Pi SOC stack - kanonische Compose-Datei.
+#
+# Ersetzt die getrennten Compose-Dateien der Feature-Branches
+# (feature/nmapcontainer, feature/dashboard-container). cowrie kommt in v0.2
+# dazu - es braucht Host-Port 22, den aktuell noch sshd belegt.
+#
+# Start: docker compose up -d --build
+#
+# Voraussetzung: Docker laeuft und /mnt/docker ist gemountet. Auf einer frisch
+# wiederhergestellten Karte erledigt das der start_pre-Hook in
+# /etc/init.d/docker (docker-dataroot.sh), bevor dockerd startet.
+
+services:
+  nmap:
+    build:
+      context: ./nmap-container
+      dockerfile: Dockerfile
+    image: nmap-container:arm64
+    container_name: nmap-scanner
+    restart: unless-stopped
+    # host network: nmap sieht das echte LAN (ARP / MAC-Adressen) statt der
+    # Docker-Bridge davor. Ohne das fehlen mac_address und mac_vendor.
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      # Konfiguration bleibt ausserhalb des Images, damit sie ohne Rebuild
+      # aenderbar ist - der Scanner pollt sie alle 5 Sekunden.
+      - /mnt/docker/nmap-config/nmap.json:/app/nmap.json:ro
+      - /mnt/docker/nmap-config/nmap.lastknowngood.json:/app/nmap.lastknowngood.json:ro
+      # Scan-Ergebnisse (ein JSON-Event pro Host) und Logs auf den Host.
+      - /mnt/docker/nmap-data/output:/app/output
+      - /mnt/docker/nmap-data/logs:/app/logs
+      - /mnt/docker/nmap-data/work:/app/work
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    image: swiss-pi-dashboard:arm64
+    container_name: swiss-pi-dashboard
+    restart: unless-stopped
+    depends_on:
+      - nmap
+    ports:
+      - "8080:80"
+    volumes:
+      # Das nginx liefert dieses Verzeichnis unter /api/scans/ aus
+      # (autoindex_format json); nur lesend, der Scanner schreibt.
+      - /mnt/docker/nmap-data/output:/usr/share/nginx/nmap:ro
