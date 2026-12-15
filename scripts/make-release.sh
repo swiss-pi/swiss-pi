@@ -176,6 +176,43 @@ APKCOUNT=$(echo "$BOOTLIST" | grep -c '^apks/.*\.apk$' || true)
 [ "$APKCOUNT" -gt 0 ] || die "Boot-Archiv: keine Pakete unter apks/ - Release waere nicht bootfaehig"
 log "  $APKCOUNT Pakete im lokalen Repo"
 
+# Jedes Paket aus /etc/apk/world muss im Release-Repo liegen. Sonst bootet der
+# Pi, aber ohne das Paket: der Initramfs installiert ausschliesslich aus apks/
+# und meldet trotzdem Erfolg. Genau so fehlten tailscale, docker und
+# docker-cli-compose in 0.1.2 - lbu status war dabei sauber, weil lbu nur
+# Konfiguration sichert.
+#
+# Metapakete (installierte Groesse 0, z. B. 'docker') haben keine eigene .apk
+# und werden ueber ihre Abhaengigkeiten erfuellt. Quelle fuer Groesse und
+# Abhängigkeiten ist /lib/apk/db/installed - 'apk info' listet alle Kandidaten
+# des Repos, nicht nur das installierte Paket.
+log "pruefe, dass jedes world-Paket im Repo liegt"
+DB=/lib/apk/db/installed
+MISSING=""
+for pkg in $(grep -v '^#' "$WORK/overlay/etc/apk/world" 2>/dev/null); do
+    # Direkt vorhanden?
+    if echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${pkg}-[0-9][^/]*\.apk$"; then
+        continue
+    fi
+    # Installierten Datensatz lesen: I: = Groesse, D: = Abhaengigkeiten
+    rec=$(awk -v p="$pkg" '$0=="P:"p{f=1} f&&/^$/{exit} f' "$DB" 2>/dev/null)
+    isize=$(echo "$rec" | sed -n 's/^I:\([0-9]*\)$/\1/p')
+    deps=$(echo "$rec" | sed -n 's/^D://p')
+    if [ "${isize:-x}" = "0" ] && [ -n "$deps" ]; then
+        for dep in $deps; do
+            base=$(echo "$dep" | sed 's/[<>=].*//')
+            echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${base}-[0-9][^/]*\.apk$" || MISSING="$MISSING $dep"
+        done
+        continue
+    fi
+    MISSING="$MISSING $pkg"
+done
+if [ -n "$MISSING" ]; then
+    log "  FEHLT im Repo:$MISSING"
+    die "Release waere unvollstaendig - Pakete nach $MEDIA/apks/aarch64/ legen"
+fi
+log "  alle world-Pakete vorhanden"
+
 # -------------------------------------------------------------------- Manifest
 ALPINE=$(cat /etc/alpine-release)
 KERNEL=$(uname -r)
