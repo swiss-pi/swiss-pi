@@ -382,6 +382,42 @@ Hinweis: Die Pakete kommen aus dem lokalen Repo auf der Karte und entsprechen
 damit genau dem Stand dieses Releases (Alpine $ALPINE), nicht einem
 spaeteren Mirror-Stand.
 
+### Spaeter ein Paket nachinstallieren
+
+Auf diesem System haengen zwei Dinge zusammen, die man leicht verwechselt:
+
+- \`/etc/apk/world\` sagt, **was** installiert sein soll
+- der Boot installiert es aus dem **lokalen Repo auf p1** - nicht vom Mirror
+
+Ein \`apk add\` auf dem laufenden System landet nur im tmpfs. Ist das Paket
+nicht unter \`/media/LABEL=ALPINE/apks/aarch64/\`, fehlt es nach dem
+naechsten Neustart - obwohl es in \`world\` steht und \`lbu status\` sauber
+meldet. \`lbu\` sichert Konfiguration, keine Pakete.
+
+Ein neues Paket dauerhaft installieren:
+
+\`\`\`sh
+# Cache auf die Karte legen, damit die .apk dort landet
+mkdir -p /media/LABEL=ALPINE/cache
+ln -sf /media/LABEL=ALPINE/cache /etc/apk/cache
+
+apk add <paket>
+
+# in das Repo uebernehmen, das der Boot liest. Der Cache-Name traegt einen
+# Hash-Suffix (name-ver-rel.abcdef12.apk), der Repo-Name nicht.
+cd /media/LABEL=ALPINE/cache
+for f in *.apk; do
+    clean=\$(echo "\$f" | sed -E 's/\.[0-9a-f]{8}\.apk$/.apk/')
+    [ -e "/media/LABEL=ALPINE/apks/aarch64/\$clean" ] || cp "\$f" "/media/LABEL=ALPINE/apks/aarch64/\$clean"
+done
+sync
+\`\`\`
+
+Danach **neu booten und pruefen**, ob das Paket noch da ist. Ein sauberes
+\`lbu status\` ist dabei kein Beweis - das war bei Tailscale und Docker der
+Fall, und beide fehlten nach dem Reboot.
+
+
 ## 6. Container-Stack
 
 Das Release enthaelt den Code nicht als Verzeichnis - Dockerfiles und
