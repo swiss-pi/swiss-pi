@@ -102,15 +102,35 @@ cd "$MEDIA"
 COPYLIST="$WORK/bootfiles.txt"
 : > "$COPYLIST"
 # Kernel, Modloop, Initramfs und Bootloader - nur vorhandene Dateien listen.
-for f in start4.elf bootcode.bin config.txt cmdline.txt usercfg.txt \
-         boot/vmlinuz-rpi boot/modloop-rpi boot/initramfs-rpi \
-         boot/System.map-rpi boot/config-rpi; do
+for f in start4.elf bootcode.bin config.txt cmdline.txt usercfg.txt; do
     [ -f "$f" ] && echo "$f" >> "$COPYLIST"
 done
+# boot/ enthaelt Kernel, Modloop, Initramfs sowie System.map und config, deren
+# Namen die Kernelversion tragen (z. B. System.map-6.18.60-0-rpi). Deshalb per
+# Muster statt fester Namen - feste Namen uebersehen die Dateien stillschweigend.
+if [ -d boot ]; then
+    find boot -maxdepth 1 -type f \
+        \( -name 'vmlinuz-rpi' -o -name 'modloop-rpi' -o -name 'initramfs-rpi' \
+        -o -name 'System.map-*' -o -name 'config-*' \) >> "$COPYLIST"
+fi
 # Alle Device-Trees
 find . -maxdepth 2 -name '*.dtb' -type f >> "$COPYLIST"
 # Der Bootloader braucht overlays/ fuer die Standard-Huebe.
 [ -d overlays ] && find overlays -type f >> "$COPYLIST"
+
+# Das lokale apk-Repo MUSS mit. Im Diskless-Betrieb baut der Initramfs das
+# Root-Dateisystem aus den Paketen in /etc/apk/world - und die erste Zeile in
+# /etc/apk/repositories zeigt auf /media/LABEL=ALPINE/apks. Fehlt das
+# Verzeichnis, meldet apk beim Boot trotzdem "Installing packages ... ok.",
+# installiert aber praktisch nichts; /sysroot bekommt kein /sbin/init,
+# switch_root scheitert und der Boot landet in der Recovery-Shell.
+# Ohne Netz im Initramfs hilft auch kein Mirror.
+if [ -d apks ]; then
+    find apks -type f >> "$COPYLIST"
+    log "  apk-Repo: $(find apks -type f | wc -l) Pakete"
+else
+    log "  WARNUNG: kein apks/ auf der Karte - das Release wird nicht booten"
+fi
 
 [ -s "$COPYLIST" ] || die "keine Boot-Dateien gefunden"
 FILE_COUNT=$(wc -l < "$COPYLIST")
@@ -141,6 +161,20 @@ SH=$(tar -xzOf "$OUT/swiss-pi-config-$VERSION.tar.gz" ./etc/shadow 2>/dev/null \
      || tar -xzOf "$OUT/swiss-pi-config-$VERSION.tar.gz" etc/shadow)
 echo "$SH" | awk -F: '$1=="root"{ if ($2!="") { print "root-Hash nicht leer" > "/dev/stderr"; exit 1 } }' \
     || die "root-Hash wurde nicht geleert"
+
+# Bootfaehigkeit pruefen - nicht nur warnen. Ein Release ohne diese Dateien
+# bootet nicht, und der Fehler zeigt sich erst am Pi als Recovery-Shell.
+log "pruefe, dass das Boot-Archiv vollstaendig ist"
+BOOTLIST=$(tar -tzf "$OUT/swiss-pi-boot-$VERSION.tar.gz" | sed 's|^\./||')
+for need in start4.elf bootcode.bin config.txt cmdline.txt \
+            boot/vmlinuz-rpi boot/modloop-rpi boot/initramfs-rpi; do
+    echo "$BOOTLIST" | grep -qx "$need" || die "Boot-Archiv: $need fehlt"
+done
+# Das apk-Repo ist Pflicht, nicht optional: ohne es kann der Initramfs das
+# Root-Dateisystem nicht bauen (siehe Kommentar oben).
+APKCOUNT=$(echo "$BOOTLIST" | grep -c '^apks/.*\.apk$' || true)
+[ "$APKCOUNT" -gt 0 ] || die "Boot-Archiv: keine Pakete unter apks/ - Release waere nicht bootfaehig"
+log "  $APKCOUNT Pakete im lokalen Repo"
 
 # -------------------------------------------------------------------- Manifest
 ALPINE=$(cat /etc/alpine-release)
@@ -202,17 +236,39 @@ p1 mounten (\`/media/<user>/ALPINE\`) und entpacken:
 
 \`\`\`
 tar -xzf swiss-pi-boot-$VERSION.tar.gz -C /pfad/zu/p1
-# apkovl neu packen. Wichtig: die Dateien im Overlay sind ueberwiegend
-# absolute Symlinks (/etc/init.d/...). Deshalb auf dem Pi oder in einem
-# Linux-Terminal mit root entpacken - unter macOS/Windows schlaegt
-# das Extrahieren fehl und das Archiv bleibt unvollstaendig.
+\`\`\`
+
+Das Boot-Archiv enthaelt neben Kernel und Device-Trees auch das Verzeichnis
+\`apks/\`. **Das ist nicht optional.** Alpine baut im Diskless-Betrieb das
+Root-Dateisystem beim Booten aus den Paketen, die in \`/etc/apk/world\`
+stehen - die erste Zeile in \`/etc/apk/repositories\` zeigt auf
+\`/media/LABEL=ALPINE/apks\`. Fehlt das Verzeichnis, meldet der Boot trotzdem
+"Installing packages to root filesystem: ok.", installiert aber nichts; der
+Kernel findet kein \`/sbin/init\` und landet in der Initramfs-Recovery-Shell.
+Ohne Netz im Initramfs hilft auch der Mirror nicht.
+
+Nach dem Entpacken pruefen:
+
+\`\`\`
+ls /pfad/zu/p1/apks/aarch64 | wc -l   # muss > 0 sein
+\`\`\`
+
+Apkovl einsetzen - am einfachsten das fertige Archiv verwenden:
+
+\`\`\`
+cp swiss-pi.apkovl-$VERSION.tar.gz /pfad/zu/p1/swiss-pi.apkovl.tar.gz
+\`\`\`
+
+Nur falls selbst entpackt werden soll: die Dateien im Overlay sind
+ueberwiegend absolute Symlinks (\`/etc/init.d/...\`), deshalb auf dem Pi oder
+in einem Linux-Terminal mit root arbeiten - unter macOS/Windows schlaegt das
+Extrahieren fehl.
+
+\`\`\`
 sudo mkdir -p /tmp/apkovl
 sudo tar -xzf swiss-pi-config-$VERSION.tar.gz -C /tmp/apkovl
 sudo tar -czf /pfad/zu/p1/swiss-pi.apkovl.tar.gz -C /tmp/apkovl .
 \`\`\`
-
-Einfacher: das fertige \`swiss-pi.apkovl.tar.gz\` direkt aus dem Release
-verwenden, falls mitgeliefert. Dann entfaellt der Neubau.
 
 Pruefen:
 
