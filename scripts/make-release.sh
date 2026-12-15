@@ -357,7 +357,7 @@ Die Soll-Liste steht im Release: \`/etc/apk/world\`.
 
 \`\`\`sh
 apk update
-for p in $(grep -v '^#' /etc/apk/world); do apk add "$p"; done
+for p in \$(grep -v '^#' /etc/apk/world); do apk add "\$p"; done
 \`\`\`
 
 Erwartet: 12 Eintraege in \`world\`, danach rund 79 Pakete
@@ -366,8 +366,8 @@ Erwartet: 12 Eintraege in \`world\`, danach rund 79 Pakete
 Falls der lokale Pfad nicht greift, weil die Karte anders gemountet ist:
 
 \`\`\`sh
-for p in $(grep -v '^#' /etc/apk/world); do
-    apk add --no-cache --repository /media/LABEL=ALPINE/apks "$p"
+for p in \$(grep -v '^#' /etc/apk/world); do
+    apk add --no-cache --repository /media/LABEL=ALPINE/apks "\$p"
 done
 \`\`\`
 
