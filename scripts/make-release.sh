@@ -219,51 +219,28 @@ APKCOUNT=$(echo "$BOOTLIST" | grep -c '^apks/.*\.apk$' || true)
 [ "$APKCOUNT" -gt 0 ] || die "Boot-Archiv: keine Pakete unter apks/ - Release waere nicht bootfaehig"
 log "  $APKCOUNT Pakete im lokalen Repo"
 
-# Jedes Paket aus /etc/apk/world muss aus dem Index im ARCHIV aufloesbar sein.
+# Jedes Paket aus /etc/apk/world MUSS als P: im Archiv-Index stehen.
 #
-# Wichtig: nicht gegen das Live-Repo pruefen. Dieses Skript baut den Index
-# vorher neu (Schritt oben), also waere die Pruefung immer erfolgreich - sie
-# wuerde ihr eigenes Ergebnis testen. Genau das ist passiert: mit absichtlich
-# veraltetem Index lief der Build trotzdem durch.
-#
-# Deshalb: das Boot-Archiv entpacken und apk mit den Paketen aus dem Archiv
-# aufloesen. Was dort fehlt, fehlt auch auf dem Pi.
+# Keine Ausnahme fuer Metapakete: 'docker' hat Installationsgroesse 0 und
+# existiert nur, um docker-cli/docker-engine/docker-openrc zu ziehen - apk
+# loest es aber UEBER SEINEN NAMEN auf. Steht 'P:docker' nicht im Index,
+# scheitert world[docker] und der Initramfs bootet ohne Docker. Genau das
+# passierte in 0.1.11: 74 statt 93 Pakete, tailscale da, docker nicht.
+# Die Datei ist winzig (1304 Bytes) - Groesse ist kein Indiz fuer Entbehrlichkeit.
 log "pruefe, dass world-Pakete aus dem ARCHIV aufloesbar sind"
 ARCV="$WORK/arcverify"
 mkdir -p "$ARCV"
 tar -xzf "$OUT/swiss-pi-boot-$VERSION.tar.gz" -C "$ARCV" \
     apks/aarch64/APKINDEX.tar.gz >/dev/null 2>&1 \
     || die "APKINDEX fehlt im Boot-Archiv"
-mkdir -p "$ARCV/apks/aarch64"
 mv "$ARCV/apks/aarch64/APKINDEX.tar.gz" "$ARCV/idx.tar.gz"
 mkdir -p "$ARCV/idxdir" && tar -xzf "$ARCV/idx.tar.gz" -C "$ARCV/idxdir" APKINDEX \
     || die "APKINDEX im Archiv nicht lesbar"
 
-# Die im Archiv indizierten Paketnamen ziehen und mit world vergleichen.
 INDEXED=$(grep '^P:' "$ARCV/idxdir/APKINDEX" | sed 's/^P://' | sort -u)
 MISSING=""
 for pkg in $(grep -v '^#' "$WORK/overlay/etc/apk/world"); do
-    echo "$INDEXED" | grep -qx "$pkg" && continue
-    # Metapaket? Dann muessen seine Abhaengigkeiten im Index sein. Dabei nur
-    # echte Paketnamen pruefen: Eintraege wie so:libc.so.6, cmd:tar oder /bin/sh
-    # sind Provides-Tokens, stehen nie als P: im Index und wuerden sonst als
-    # "fehlendes Paket" gemeldet - die Meldung muss stimmen, nicht nur abbrechen.
-    deps=$(awk -v p="$pkg" '$0=="P:"p{f=1} f&&/^$/{exit} f' /lib/apk/db/installed 2>/dev/null | sed -n 's/^D://p')
-    if [ -n "$deps" ]; then
-        bad=""
-        for dep in $deps; do
-            case "$dep" in
-                so:*|cmd:*|/*) continue ;;   # Provides-Tokens, keine Pakete
-            esac
-            base=$(echo "$dep" | sed 's/[<>=~].*//')
-            [ -z "$base" ] && continue
-            echo "$INDEXED" | grep -qx "$base" || bad="$bad $base"
-        done
-        [ -z "$bad" ] && continue
-        MISSING="$MISSING $pkg(deps:$bad)"
-    else
-        MISSING="$MISSING $pkg"
-    fi
+    echo "$INDEXED" | grep -qx "$pkg" || MISSING="$MISSING $pkg"
 done
 [ -z "$MISSING" ] || die "Index im Archiv kennt diese world-Pakete nicht:$MISSING"
 log "  alle world-Pakete im Archiv-Index vorhanden ($(echo "$INDEXED" | wc -l) Pakete)"
