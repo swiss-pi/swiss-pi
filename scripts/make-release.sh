@@ -384,13 +384,76 @@ spaeteren Mirror-Stand.
 
 ## 6. Container-Stack
 
-\`\`\`
-mkdir -p /mnt/docker/nmap-config /mnt/docker/nmap-data/{output,logs,work}
-cd /pfad/zu/swiss-pi/features
-docker compose up -d --build
+Das Release enthaelt den Code nicht als Verzeichnis - Dockerfiles und
+Compose-Datei liegen im Git-Repo. \`git\` ist hier **nicht** installiert (es
+steht nicht in \`/etc/apk/world\`), deshalb den Tarball ziehen:
+
+\`\`\`sh
+mkdir -p /opt && cd /opt
+wget -q https://github.com/swiss-pi/swiss-pi/archive/refs/heads/development.tar.gz -O repo.tgz
+tar -xzf repo.tgz
+cd swiss-pi-development/features
 \`\`\`
 
-Dashboard: \`http://<adresse>:8080/\`
+Verzeichnisse und Konfiguration anlegen. **Ohne die Config-Dateien startet der
+Scanner mit seinem eingebauten Platzhalter (\`target: 127.0.0.1\`) und liefert
+keine brauchbaren Ergebnisse** - das Netzwerk muss unten eingetragen werden:
+
+\`\`\`sh
+mkdir -p /mnt/docker/nmap-config \
+         /mnt/docker/nmap-data/output \
+         /mnt/docker/nmap-data/logs \
+         /mnt/docker/nmap-data/work
+cp nmap-container/nmap.json nmap-container/nmap.lastknowngood.json /mnt/docker/nmap-config/
+
+# Zielnetz eintragen (Beispiel: das lokale /24), dann Scanner neu starten
+sed -i 's|"target":.*\[.*\]|"target": ["192.168.1.0/24"]|' /mnt/docker/nmap-config/nmap.json
+grep -A1 '"target"' /mnt/docker/nmap-config/nmap.json
+\`\`\`
+
+**Auch das Intervall anpassen.** Die mitgelieferte Beispiel-Konfiguration
+scannt jede Sekunde (\`"interval_seconds": 1\`), was den Pi dauerhaft
+beschaeftigt. Ein sinnvoller Wert ist 3600 (stuendlich):
+
+\`\`\`sh
+sed -i 's|"interval_seconds": *[0-9]*|"interval_seconds": 3600|' /mnt/docker/nmap-config/nmap.json
+\`\`\`
+
+Hinweis: das Ziel muss vor dem ersten Scan stimmen. Im Betrieb laesst es sich
+jederzeit aendern - der Scanner pollt die Datei alle 5 Sekunden.
+
+Stack bauen und starten (nmap wird aus Quellen kompiliert, auf einem Pi 5
+dauert das etwa 10-15 Minuten):
+
+\`\`\`sh
+docker compose up -d --build
+docker compose ps
+\`\`\`
+
+Dashboard: \`http://<adresse>:8080/\` - \`/\`, \`/nmap\` und \`/api/scans/\`
+sollten alle HTTP 200 liefern.
+
+Startet der Stack nach einem Neustart nicht von selbst: Container, die per
+\`docker stop\` angehalten wurden, kommen wegen \`restart: unless-stopped\`
+bewusst nicht zurueck. Dann \`docker compose up -d\` ausfuehren.
+
+## 7. Persistente Logs
+
+\`/var/log\` liegt im tmpfs-Overlay und waere nach jedem Neustart oder
+Stromausfall leer - ein Absturz laesst sich dann nicht mehr nachvollziehen.
+Das Release legt es deshalb auf die zweite Partition:
+
+\`\`\`sh
+/usr/local/bin/var-log-persist.sh
+mountpoint /var/log        # muss "/var/log is a mountpoint" melden
+\`\`\`
+
+Das Skript wird beim Boot aus \`start_pre()\` von \`/etc/init.d/bootmisc\`
+aufgerufen, also frueh genug, dass auch \`/var/log/dmesg\` auf der Karte landet.
+Es ist bereits konfiguriert - ein manueller Aufruf ist nur zur Kontrolle noetig.
+
+Logs liegen unter \`/mnt/docker/var-log/\`. Sie ueberleben Neustarts, sind aber
+nicht rotiert; bei Bedarf \`messages\` von Zeit zu Zeit kuerzen.
 
 ## Bezugsgroessen dieses Releases
 
