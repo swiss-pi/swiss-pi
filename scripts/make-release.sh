@@ -137,6 +137,49 @@ FILE_COUNT=$(wc -l < "$COPYLIST")
 log "  $FILE_COUNT Boot-Dateien"
 cd - >/dev/null
 
+# ---------------------------------------------------------------- Index erneuern
+# Der lokale Repo-Index (APKINDEX.tar.gz) muss ALLE Pakete in apks/ beschreiben,
+# nicht nur die, die beim Anlegen des Repos da waren. Ein veralteter Index
+# fuehrt dazu, dass der Initramfs beim Boot nur die alten Pakete installiert
+# und "Installing packages to root filesystem: ok." meldet - ohne tailscale
+# und docker. Ohne Neuindexierung ist das Release nicht bootfaehig.
+#
+# Signiert wird mit abuild-sign (Paket abuild): es signiert die .tar.gz mit
+# RSA/SHA-1 und haengt die Signatur als eigenen gzip-Stream per abuild-tar --cut
+# davor. Von Hand nachbauen funktioniert NICHT - abuild-tar --cut entfernt die
+# tar-Abschlussbloecke, sonst ist das Ergebnis "file format is invalid".
+log "indexiere das lokale Repo neu"
+command -v apk >/dev/null || die "apk fehlt"
+command -v abuild-sign >/dev/null || die "abuild-sign fehlt - 'apk add abuild' noetig"
+command -v abuild-tar >/dev/null || die "abuild-tar fehlt - 'apk add abuild' noetig"
+
+SIGNKEY="${APK_SIGN_KEY:-/root/apk-signing/swiss-pi.rsa}"
+SIGNPUB="$SIGNKEY.pub"
+[ -f "$SIGNKEY" ] || die "Signaturschluessel $SIGNKEY fehlt"
+[ -f "$SIGNPUB" ] || die "oeffentlicher Schluessel $SIGNPUB fehlt"
+
+APKDIR="$MEDIA/apks/aarch64"
+ARCH=$(apk --print-arch)
+( cd "$APKDIR" && apk index -o "$WORK/APKINDEX.unsigned.tar.gz" \
+    --rewrite-arch "$ARCH" ./*.apk ) >/dev/null 2>&1 \
+    || die "apk index fehlgeschlagen"
+
+cp "$WORK/APKINDEX.unsigned.tar.gz" "$WORK/APKINDEX.signed.tar.gz"
+abuild-sign -k "$SIGNKEY" -p "$SIGNPUB" "$WORK/APKINDEX.signed.tar.gz" >/dev/null 2>&1 \
+    || die "abuild-sign fehlgeschlagen"
+
+# Der neue Index muss in apks/ liegen, damit sowohl dieser Build als auch der
+# Pi ihn liest. Vorher das Original sichern.
+cp -p "$APKDIR/APKINDEX.tar.gz" "$WORK/APKINDEX.orig.tar.gz" 2>/dev/null || true
+cp "$WORK/APKINDEX.signed.tar.gz" "$APKDIR/APKINDEX.tar.gz"
+
+# Der oeffentliche Schluessel gehoert auf die Karte UND ins Karten-Overlay:
+# die Karte, damit der Boot ihn schon hat; das Overlay, damit er nach
+# 'lbu commit' auf dem Pi bleibt.
+cp "$SIGNPUB" "$WORK/overlay/etc/apk/keys/$(basename "$SIGNPUB")"
+chmod 644 "$WORK/overlay/etc/apk/keys/$(basename "$SIGNPUB")"
+log "  Index neu gebaut und mit $(basename "$SIGNKEY") signiert"
+
 # ---------------------------------------------------------------- Archive bauen
 log "packe die Archive"
 tar -czf "$OUT/swiss-pi-boot-$VERSION.tar.gz" -C "$MEDIA" -T "$COPYLIST"
@@ -176,42 +219,54 @@ APKCOUNT=$(echo "$BOOTLIST" | grep -c '^apks/.*\.apk$' || true)
 [ "$APKCOUNT" -gt 0 ] || die "Boot-Archiv: keine Pakete unter apks/ - Release waere nicht bootfaehig"
 log "  $APKCOUNT Pakete im lokalen Repo"
 
-# Jedes Paket aus /etc/apk/world muss im Release-Repo liegen. Sonst bootet der
-# Pi, aber ohne das Paket: der Initramfs installiert ausschliesslich aus apks/
-# und meldet trotzdem Erfolg. Genau so fehlten tailscale, docker und
-# docker-cli-compose in 0.1.2 - lbu status war dabei sauber, weil lbu nur
-# Konfiguration sichert.
+# Jedes Paket aus /etc/apk/world muss aus dem Index im ARCHIV aufloesbar sein.
 #
-# Metapakete (installierte Groesse 0, z. B. 'docker') haben keine eigene .apk
-# und werden ueber ihre Abhaengigkeiten erfuellt. Quelle fuer Groesse und
-# Abhängigkeiten ist /lib/apk/db/installed - 'apk info' listet alle Kandidaten
-# des Repos, nicht nur das installierte Paket.
-log "pruefe, dass jedes world-Paket im Repo liegt"
-DB=/lib/apk/db/installed
+# Wichtig: nicht gegen das Live-Repo pruefen. Dieses Skript baut den Index
+# vorher neu (Schritt oben), also waere die Pruefung immer erfolgreich - sie
+# wuerde ihr eigenes Ergebnis testen. Genau das ist passiert: mit absichtlich
+# veraltetem Index lief der Build trotzdem durch.
+#
+# Deshalb: das Boot-Archiv entpacken und apk mit den Paketen aus dem Archiv
+# aufloesen. Was dort fehlt, fehlt auch auf dem Pi.
+log "pruefe, dass world-Pakete aus dem ARCHIV aufloesbar sind"
+ARCV="$WORK/arcverify"
+mkdir -p "$ARCV"
+tar -xzf "$OUT/swiss-pi-boot-$VERSION.tar.gz" -C "$ARCV" \
+    apks/aarch64/APKINDEX.tar.gz >/dev/null 2>&1 \
+    || die "APKINDEX fehlt im Boot-Archiv"
+mkdir -p "$ARCV/apks/aarch64"
+mv "$ARCV/apks/aarch64/APKINDEX.tar.gz" "$ARCV/idx.tar.gz"
+mkdir -p "$ARCV/idxdir" && tar -xzf "$ARCV/idx.tar.gz" -C "$ARCV/idxdir" APKINDEX \
+    || die "APKINDEX im Archiv nicht lesbar"
+
+# Die im Archiv indizierten Paketnamen ziehen und mit world vergleichen.
+INDEXED=$(grep '^P:' "$ARCV/idxdir/APKINDEX" | sed 's/^P://' | sort -u)
 MISSING=""
-for pkg in $(grep -v '^#' "$WORK/overlay/etc/apk/world" 2>/dev/null); do
-    # Direkt vorhanden?
-    if echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${pkg}-[0-9][^/]*\.apk$"; then
-        continue
-    fi
-    # Installierten Datensatz lesen: I: = Groesse, D: = Abhaengigkeiten
-    rec=$(awk -v p="$pkg" '$0=="P:"p{f=1} f&&/^$/{exit} f' "$DB" 2>/dev/null)
-    isize=$(echo "$rec" | sed -n 's/^I:\([0-9]*\)$/\1/p')
-    deps=$(echo "$rec" | sed -n 's/^D://p')
-    if [ "${isize:-x}" = "0" ] && [ -n "$deps" ]; then
+for pkg in $(grep -v '^#' "$WORK/overlay/etc/apk/world"); do
+    echo "$INDEXED" | grep -qx "$pkg" && continue
+    # Metapaket? Dann muessen seine Abhaengigkeiten im Index sein. Dabei nur
+    # echte Paketnamen pruefen: Eintraege wie so:libc.so.6, cmd:tar oder /bin/sh
+    # sind Provides-Tokens, stehen nie als P: im Index und wuerden sonst als
+    # "fehlendes Paket" gemeldet - die Meldung muss stimmen, nicht nur abbrechen.
+    deps=$(awk -v p="$pkg" '$0=="P:"p{f=1} f&&/^$/{exit} f' /lib/apk/db/installed 2>/dev/null | sed -n 's/^D://p')
+    if [ -n "$deps" ]; then
+        bad=""
         for dep in $deps; do
-            base=$(echo "$dep" | sed 's/[<>=].*//')
-            echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${base}-[0-9][^/]*\.apk$" || MISSING="$MISSING $dep"
+            case "$dep" in
+                so:*|cmd:*|/*) continue ;;   # Provides-Tokens, keine Pakete
+            esac
+            base=$(echo "$dep" | sed 's/[<>=~].*//')
+            [ -z "$base" ] && continue
+            echo "$INDEXED" | grep -qx "$base" || bad="$bad $base"
         done
-        continue
+        [ -z "$bad" ] && continue
+        MISSING="$MISSING $pkg(deps:$bad)"
+    else
+        MISSING="$MISSING $pkg"
     fi
-    MISSING="$MISSING $pkg"
 done
-if [ -n "$MISSING" ]; then
-    log "  FEHLT im Repo:$MISSING"
-    die "Release waere unvollstaendig - Pakete nach $MEDIA/apks/aarch64/ legen"
-fi
-log "  alle world-Pakete vorhanden"
+[ -z "$MISSING" ] || die "Index im Archiv kennt diese world-Pakete nicht:$MISSING"
+log "  alle world-Pakete im Archiv-Index vorhanden ($(echo "$INDEXED" | wc -l) Pakete)"
 
 # -------------------------------------------------------------------- Manifest
 ALPINE=$(cat /etc/alpine-release)
