@@ -137,6 +137,49 @@ FILE_COUNT=$(wc -l < "$COPYLIST")
 log "  $FILE_COUNT Boot-Dateien"
 cd - >/dev/null
 
+# ---------------------------------------------------------------- Index erneuern
+# Der lokale Repo-Index (APKINDEX.tar.gz) muss ALLE Pakete in apks/ beschreiben,
+# nicht nur die, die beim Anlegen des Repos da waren. Ein veralteter Index
+# fuehrt dazu, dass der Initramfs beim Boot nur die alten Pakete installiert
+# und "Installing packages to root filesystem: ok." meldet - ohne tailscale
+# und docker. Ohne Neuindexierung ist das Release nicht bootfaehig.
+#
+# Signiert wird mit abuild-sign (Paket abuild): es signiert die .tar.gz mit
+# RSA/SHA-1 und haengt die Signatur als eigenen gzip-Stream per abuild-tar --cut
+# davor. Von Hand nachbauen funktioniert NICHT - abuild-tar --cut entfernt die
+# tar-Abschlussbloecke, sonst ist das Ergebnis "file format is invalid".
+log "indexiere das lokale Repo neu"
+command -v apk >/dev/null || die "apk fehlt"
+command -v abuild-sign >/dev/null || die "abuild-sign fehlt - 'apk add abuild' noetig"
+command -v abuild-tar >/dev/null || die "abuild-tar fehlt - 'apk add abuild' noetig"
+
+SIGNKEY="${APK_SIGN_KEY:-/root/apk-signing/swiss-pi.rsa}"
+SIGNPUB="$SIGNKEY.pub"
+[ -f "$SIGNKEY" ] || die "Signaturschluessel $SIGNKEY fehlt"
+[ -f "$SIGNPUB" ] || die "oeffentlicher Schluessel $SIGNPUB fehlt"
+
+APKDIR="$MEDIA/apks/aarch64"
+ARCH=$(apk --print-arch)
+( cd "$APKDIR" && apk index -o "$WORK/APKINDEX.unsigned.tar.gz" \
+    --rewrite-arch "$ARCH" ./*.apk ) >/dev/null 2>&1 \
+    || die "apk index fehlgeschlagen"
+
+cp "$WORK/APKINDEX.unsigned.tar.gz" "$WORK/APKINDEX.signed.tar.gz"
+abuild-sign -k "$SIGNKEY" -p "$SIGNPUB" "$WORK/APKINDEX.signed.tar.gz" >/dev/null 2>&1 \
+    || die "abuild-sign fehlgeschlagen"
+
+# Der neue Index muss in apks/ liegen, damit sowohl dieser Build als auch der
+# Pi ihn liest. Vorher das Original sichern.
+cp -p "$APKDIR/APKINDEX.tar.gz" "$WORK/APKINDEX.orig.tar.gz" 2>/dev/null || true
+cp "$WORK/APKINDEX.signed.tar.gz" "$APKDIR/APKINDEX.tar.gz"
+
+# Der oeffentliche Schluessel gehoert auf die Karte UND ins Karten-Overlay:
+# die Karte, damit der Boot ihn schon hat; das Overlay, damit er nach
+# 'lbu commit' auf dem Pi bleibt.
+cp "$SIGNPUB" "$WORK/overlay/etc/apk/keys/$(basename "$SIGNPUB")"
+chmod 644 "$WORK/overlay/etc/apk/keys/$(basename "$SIGNPUB")"
+log "  Index neu gebaut und mit $(basename "$SIGNKEY") signiert"
+
 # ---------------------------------------------------------------- Archive bauen
 log "packe die Archive"
 tar -czf "$OUT/swiss-pi-boot-$VERSION.tar.gz" -C "$MEDIA" -T "$COPYLIST"
@@ -176,42 +219,21 @@ APKCOUNT=$(echo "$BOOTLIST" | grep -c '^apks/.*\.apk$' || true)
 [ "$APKCOUNT" -gt 0 ] || die "Boot-Archiv: keine Pakete unter apks/ - Release waere nicht bootfaehig"
 log "  $APKCOUNT Pakete im lokalen Repo"
 
-# Jedes Paket aus /etc/apk/world muss im Release-Repo liegen. Sonst bootet der
-# Pi, aber ohne das Paket: der Initramfs installiert ausschliesslich aus apks/
-# und meldet trotzdem Erfolg. Genau so fehlten tailscale, docker und
-# docker-cli-compose in 0.1.2 - lbu status war dabei sauber, weil lbu nur
-# Konfiguration sichert.
-#
-# Metapakete (installierte Groesse 0, z. B. 'docker') haben keine eigene .apk
-# und werden ueber ihre Abhaengigkeiten erfuellt. Quelle fuer Groesse und
-# Abhängigkeiten ist /lib/apk/db/installed - 'apk info' listet alle Kandidaten
-# des Repos, nicht nur das installierte Paket.
-log "pruefe, dass jedes world-Paket im Repo liegt"
-DB=/lib/apk/db/installed
-MISSING=""
-for pkg in $(grep -v '^#' "$WORK/overlay/etc/apk/world" 2>/dev/null); do
-    # Direkt vorhanden?
-    if echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${pkg}-[0-9][^/]*\.apk$"; then
-        continue
-    fi
-    # Installierten Datensatz lesen: I: = Groesse, D: = Abhaengigkeiten
-    rec=$(awk -v p="$pkg" '$0=="P:"p{f=1} f&&/^$/{exit} f' "$DB" 2>/dev/null)
-    isize=$(echo "$rec" | sed -n 's/^I:\([0-9]*\)$/\1/p')
-    deps=$(echo "$rec" | sed -n 's/^D://p')
-    if [ "${isize:-x}" = "0" ] && [ -n "$deps" ]; then
-        for dep in $deps; do
-            base=$(echo "$dep" | sed 's/[<>=].*//')
-            echo "$BOOTLIST" | grep -qE "^apks/[^/]+/${base}-[0-9][^/]*\.apk$" || MISSING="$MISSING $dep"
-        done
-        continue
-    fi
-    MISSING="$MISSING $pkg"
-done
-if [ -n "$MISSING" ]; then
-    log "  FEHLT im Repo:$MISSING"
-    die "Release waere unvollstaendig - Pakete nach $MEDIA/apks/aarch64/ legen"
+# Jedes Paket aus /etc/apk/world muss aus dem lokalen Repo AUFLOESBAR sein.
+# Eine Dateinamen-Pruefung genuegt nicht: in 0.1.4 lagen alle 118 .apk-Dateien
+# da, aber der Index beschrieb nur 95 - tailscale und docker waren unsichtbar.
+# Deshalb apk selbst simulieren lassen, mit ausschliesslich dem lokalen Repo.
+log "pruefe, dass jedes world-Paket aus dem lokalen Repo aufloesbar ist"
+printf '%s\n' "$MEDIA/apks" > "$WORK/local.repo"
+if ! apk add --simulate --no-network --quiet \
+        --repositories-file "$WORK/local.repo" \
+        $(grep -v '^#' "$WORK/overlay/etc/apk/world") \
+        >"$WORK/resolve.out" 2>"$WORK/resolve.err"; then
+    cat "$WORK/resolve.err" >&2
+    die "world-Pakete nicht aus $MEDIA/apks aufloesbar - Index veraltet?"
 fi
-log "  alle world-Pakete vorhanden"
+RESOLVED=$(tr -d '\r' < "$WORK/resolve.out" | tail -1)
+log "  aufloesbar: $RESOLVED"
 
 # -------------------------------------------------------------------- Manifest
 ALPINE=$(cat /etc/alpine-release)
