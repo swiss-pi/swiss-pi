@@ -287,65 +287,87 @@ Adresse im Router nachsehen oder per ARP suchen:
 arp -a | grep -i 2c:cf:67     # Raspberry-Pi-OUI
 \`\`\`
 
-## 4. Zugang herstellen
+## 4. Zugang herstellen: SSH-Schluessel auf die Karte
 
-SSH ist erreichbar, aber root hat kein Passwort und keinen Schluessel -
-deshalb gibt es nichts, womit man sich anmelden koennte. Zwei Wege:
+**Das ist der offizielle Weg.** Vor dem ersten Start, solange die Karte noch im
+Rechner steckt, den eigenen oeffentlichen Schluessel in das apkovl legen. Danach
+ist SSH sofort nach dem Boot per Schluessel erreichbar - ohne Konsole, ohne
+Bildschirm, ohne Passwort.
 
-**a) Konsole (Bildschirm + Tastatur oder seriell 115200 8N1)**
+Das Release liefert bewusst **keine** Schluessel und **keine** SSH-Hostkeys
+mit: jeder Restore bekommt neue Hostkeys, und niemand erbt fremde Zugangsdaten.
 
+### Schluessel einsetzen
+
+p1 muss gemountet sein (\`/media/<user>/ALPINE\` bzw. \`/mnt/rp1\`):
+
+\`\`\`sh
+# 1. apkovl entpacken (als root, wegen der absoluten Symlinks)
+sudo rm -rf /tmp/apkovl && sudo mkdir -p /tmp/apkovl
+sudo tar -xzf /mnt/rp1/swiss-pi.apkovl.tar.gz -C /tmp/apkovl
+
+# 2. Verzeichnis anlegen und den eigenen key eintragen
+sudo install -d -m 700 /tmp/apkovl/root/.ssh
+echo 'ssh-ed25519 AAAAC3... dein-key@rechner' | sudo tee /tmp/apkovl/root/.ssh/authorized_keys
+sudo chmod 600 /tmp/apkovl/root/.ssh/authorized_keys
+
+# 3. wieder einpacken - Dateiname muss genau so heissen
+sudo rm -f /mnt/rp1/swiss-pi.apkovl.tar.gz
+sudo tar -czf /mnt/rp1/swiss-pi.apkovl.tar.gz -C /tmp/apkovl .
+sudo sync
 \`\`\`
+
+Pruefen:
+
+\`\`\`sh
+tar -tzf /mnt/rp1/swiss-pi.apkovl.tar.gz | grep authorized_keys
+\`\`\`
+
+Danach Karte in den Pi, Strom an, und:
+
+\`\`\`sh
+ssh -i <dein-key> root@<adresse>
+\`\`\`
+
+Passwortanmeldung bleibt aus (\`PasswordAuthentication no\`), auch nach dem
+Setzen eines Passworts. Zugang gibt es nur per Schluessel.
+
+### Fallback ohne Kartenzugriff: Konsole
+
+Nur wenn kein Rechner zum Beschreiben der Karte zur Verfuegung steht.
+Bildschirm + Tastatur oder seriell 115200 8N1:
+
+\`\`\`sh
 root        # leeres Passwort, wird ohne Rueckfrage akzeptiert
-passwd root # neues Passwort setzen
+passwd root # Passwort setzen
 \`\`\`
 
-**b) Schluessel auf die Karte legen, dann booten**
-
-Vor dem ersten Start \`root/.ssh/authorized_keys\` in das apkovl legen, oder
-nach dem ersten Start die p1-Karte am Rechner mounten und
-\`/etc/apk/protected_paths.d/lbu.list\` beachten.
-
-Danach \`ssh root@<adresse>\` (nur Schluessel, Passwortanmeldung ist aus).
-
-Immer noch kein Passwort? Dann ueber Konsole \`passwd root\` ausfuehren -
-pflicht, bevor irgendein Dienst mit Passwortauthentifizierung nutzbar ist.
+Achtung: solange kein Passwort gesetzt und kein Schluessel hinterlegt ist, hat
+**jeder mit physischem Zugang zum Konsolport** eine Root-Shell ohne Passwort.
+Der Schluessel-auf-Karte-Weg ist deshalb vorzuziehen.
 
 ## 5. Pakete installieren
 
-Das Release enthaelt nur Konfiguration, **keine Pakete**. WLAN, Docker, chrony
-und Co. sind nachinstalliert worden und liegen nicht im apkovl - die
-Konfiguration verweist aber darauf. Ohne diesen Schritt scheitert
-\`docker compose\` mit "command not found", der WLAN-Stack fehlt und der
-Symlink \`/etc/runlevels/default/docker\` zeigt ins Leere.
+Das Boot-Archiv bringt das lokale apk-Repo unter \`apks/\` mit (sonst waere der
+Pi gar nicht bootfaehig, siehe Abschnitt 2). Damit laufen alle noetigen Pakete
+offline - WLAN, Docker, chrony und Co. sind **nicht** im apkovl, nur die
+Konfiguration verweist darauf.
 
-Die Soll-Liste steht schon im Release: \`/etc/apk/world\`.
+Die Soll-Liste steht im Release: \`/etc/apk/world\`.
 
 \`\`\`sh
-# nach dem ersten Boot, als root, mit Internet (Ethernet-DHCP genuegt)
 apk update
-# Pakete einzeln aus der Liste installieren
-for p in \$(grep -v '^#' /etc/apk/world); do apk add "\$p"; done
+for p in $(grep -v '^#' /etc/apk/world); do apk add "$p"; done
 \`\`\`
 
 Erwartet: 12 Eintraege in \`world\`, danach rund 79 Pakete
 (\`apk info | wc -l\`).
 
-**Alternative ohne Internet**: nur moeglich, wenn das Release die Pakete
-mitbringt (\`swiss-pi-apks-$VERSION.tar.gz\`). Fehlt dieses Asset, bleibt nur
-der Mirror - die Pakete sind **nicht** im Konfigurations-Archiv enthalten.
-
-Falls vorhanden, vor dem ersten Boot auf p1 entpacken:
+Falls der lokale Pfad nicht greift, weil die Karte anders gemountet ist:
 
 \`\`\`sh
-tar -xzf swiss-pi-apks-$VERSION.tar.gz -C /pfad/zu/p1/apks
-\`\`\`
-
-Der lokale Pfad steht bereits als erste Quelle in \`/etc/apk/repositories\`,
-damit laesst sich ohne Netz installieren:
-
-\`\`\`sh
-for p in \$(grep -v '^#' /etc/apk/world); do
-    apk add --no-cache --repository /media/LABEL=ALPINE/apks "\$p"
+for p in $(grep -v '^#' /etc/apk/world); do
+    apk add --no-cache --repository /media/LABEL=ALPINE/apks "$p"
 done
 \`\`\`
 
@@ -356,8 +378,9 @@ command -v wpa_supplicant iw docker dockerd    # alle vorhanden?
 rc-service docker status                       # sollte "started" sein
 \`\`\`
 
-Hinweis: Die Versionen kommen vom Mirror und sind damit die aktuellen, nicht
-zwangslaeufig die zum Bauzeitpunkt verwendeten (Alpine $ALPINE).
+Hinweis: Die Pakete kommen aus dem lokalen Repo auf der Karte und entsprechen
+damit genau dem Stand dieses Releases (Alpine $ALPINE), nicht einem
+spaeteren Mirror-Stand.
 
 ## 6. Container-Stack
 
