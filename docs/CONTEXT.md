@@ -346,7 +346,7 @@ their own name. They need their own (tiny) `.apk` in the repository, in the
 index, or `world` cannot be satisfied.
 
 **The signing key lives on p2 and is wiped by a reflash.** After any restore,
-`abuild-sign` fails until the key is restored. Backed up outside the machine.
+`abuild-sign` fails until the key is restored. Backed up outside the machine, on Leon's machines.
 
 **Do not trust `command -v` immediately after `apk add`** — PATH updates and
 package installation can race under some invocation modes.
@@ -355,14 +355,12 @@ package installation can race under some invocation modes.
 
 ## 10. Rebuilding this machine
 
-Releases are archives built on the Pi and stored in three places:
+Releases are archives built on the Pi and stored here:
 
-- Fedora box: `/srv/release/<version>/`
-- Windows laptop: `Projects/swiss-pi/Notes/OS/release/<version>/`
 - Pi itself: `/mnt/docker/build/release/<version>/` *(currently empty — this
   card's p2 holds no build output)*
 
-Current known-good release: **0.1.12**, verified by a full flash test
+Current known-good release: **0.1.12**, stored on Leon's Machines, verified by a full flash test
 (boots with 93 packages, both containers up, dashboard 200).
 
 Each release contains `swiss-pi-boot-<ver>.tar.gz` (p1 contents including the
@@ -373,28 +371,14 @@ A release carries **no secrets**: no SSH host keys, no WiFi PSK, no Tailscale
 state, no root password. The SSH public key is injected into the archive at
 flash time.
 
+Releases can be made with the make-release.sh-bash-script found in the repo.
+
 Source of truth for code: `https://github.com/swiss-pi/swiss-pi`, branch
 `development`. The nmap and dashboard sources are under `features/`.
 
 ---
 
-## 11. Environment quirks of the operator's machines
-
-Not about the Pi, but relevant if you are driving it remotely.
-
-- The Windows laptop's `terminal` runs bash via git-bash/MSYS, not PowerShell.
-  MSYS path translation is disabled: native tools need `C:/...` style paths.
-- The laptop holds **one** SSH key, `~/.ssh/id_ed25519_pi`, with **no
-  passphrase**. It is the key authorised on the Pi.
-- The Fedora box is reachable as `hermes-agent@192.168.1.69` and has
-  passwordless root (`sudo -n`). It is used for imaging and flashing the SD
-  card. Its card reader is `/dev/sdb`; `/dev/sda` is a separate 447 GB data
-  disk that must never be written to.
-- Windows `ping` uses `-n`, not `-c`.
-
----
-
-## 12. How to check the machine is healthy
+## 11. How to check the machine is healthy
 
 ```sh
 # packages complete?
