@@ -211,12 +211,6 @@ available from GitHub; see §10).
 - Root's password field in `/etc/shadow` is **empty**; there is no usable password
 - `AuthorizedKeysFile .ssh/authorized_keys`, mode `600`, in `/root/.ssh/`
 
-Two keys authorised (2026-12-16):
-
-```
-SHA256:f/ENBWeme+E3t8jX+rxy7Wbp1JQ+om2RN82veyq22HY  leonb@LeonsLaptop
-SHA256:Uor96tNyJuRgYmfp8djOGL9ETzU0HPISM+V0ao6dhC0  falkenkralle@Nexus
-```
 
 Every authorised key gets **root**, with no separate accounts, no per-user
 audit trail, and no way to revoke one person without editing the shared file.
