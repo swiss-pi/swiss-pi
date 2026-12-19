@@ -186,3 +186,80 @@ code,
     color: var(--text-grau);
     font-size: 12px;
 }
+
+/* ---------- PC: alles auf einen Bildschirm ----------
+   Die Seite ist genau so hoch wie das Fenster (100vh). Die Kacheln oben
+   sind kompakter, und die zwei Karten-Reihen teilen sich den Rest der Höhe.
+   Passt der Inhalt einer Karte nicht hinein, scrollt nur diese Karte. */
+@media (min-width: 1000px) and (min-height: 600px) {
+    .hauptseite {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        padding: 16px 28px 16px;
+    }
+    .kopf {
+        min-height: 44px;  /* so hoch wie der ☰-Knopf, damit er die Kacheln nicht verdeckt */
+        margin-bottom: 12px;
+    }
+    .kopf h1 {
+        font-size: 28px;
+    }
+
+    /* Kacheln niedriger */
+    .kachel-reihe {
+        margin-bottom: 12px;
+    }
+    .kachel-reihe .kachel {
+        padding: 10px 16px;
+    }
+    .kachel-reihe .kachel-anzahl {
+        margin-top: 4px;
+        font-size: 28px;
+    }
+
+    /* die beiden Karten-Reihen füllen die restliche Höhe */
+    .karten-reihe,
+    .unten-reihe {
+        flex: 1;
+        min-height: 0;     /* sonst wird die Reihe so hoch wie ihr Inhalt */
+        gap: 12px;
+        margin-bottom: 0;
+    }
+    .karten-reihe {
+        flex: 1.25;        /* obere Reihe etwas höher, die Geräteliste ist am längsten */
+        margin-bottom: 12px;
+    }
+    .karten-reihe .karte,
+    .unten-reihe .karte {
+        min-height: 0;
+        overflow-y: auto;  /* zu viel Inhalt? nur die Karte scrollt */
+        padding: 14px 18px;
+    }
+
+    /* Inhalt der Karten etwas enger */
+    .karte-icon {
+        width: 32px;
+        height: 32px;
+    }
+    .karte h2 {
+        font-size: 17px;
+    }
+    .gross {
+        margin: 6px 0 6px;
+        font-size: 24px;
+    }
+    .listen-zeile {
+        padding: 5px 0;
+        font-size: 13px;
+    }
+    .saeulen {
+        height: 90px;
+    }
+    .mitre-liste {
+        margin-top: 12px;
+    }
+    .mitre-zeile {
+        margin-bottom: 10px;
+    }
+}

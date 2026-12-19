@@ -41,7 +41,7 @@ function Nmap() {
     const [verlauf, setVerlauf] = useState(scanVerlauf)
 
     // Echte Scan-Ergebnisse aus den nmap-Events; fällt auf Mock-Daten zurück.
-    const { daten: nmapErgebnisse, istMock } = useNmapDaten()
+    const { daten: nmapErgebnisse } = useNmapDaten()
 
     // Geräte, bei denen etwas nicht passt
     const probleme = nmapErgebnisse.filter((g) => g.status !== 'sicher')
@@ -77,13 +77,6 @@ function Nmap() {
                     {laeuft ? 'Scan läuft …' : 'Scan starten'}
                 </Button>
             </header>
-
-            {/* Hinweis, wenn keine echten Scandaten verfügbar sind */}
-            {istMock && (
-                <p className="mock-hinweis">
-                    Beispieldaten – noch keine Ergebnisse vom Scanner geladen.
-                </p>
-            )}
 
             {/* ---------- Ergebnisse ---------- */}
             <Karte titel="Letzte Ergebnisse">

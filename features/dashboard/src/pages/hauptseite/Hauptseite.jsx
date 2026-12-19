@@ -19,7 +19,7 @@ import './Hauptseite.css'
 
 function Hauptseite() {
     // Echte Scan-Ergebnisse aus den nmap-Events; fällt auf Mock-Daten zurück.
-    const { daten: nmapErgebnisse, istMock } = useNmapDaten()
+    const { daten: nmapErgebnisse } = useNmapDaten()
 
     // höchster Wert = 100 % Balkenhöhe bzw. -breite
     const maxProStunde = Math.max(...alarmeProStunde.map((a) => a.anzahl))
@@ -59,9 +59,6 @@ function Hauptseite() {
                     link="/nmap"
                 >
                     <p className="gross">{nmapErgebnisse.length}<small>Geräte gefunden</small></p>
-                    {istMock && (
-                        <p className="mock-hinweis-klein">Beispieldaten</p>
-                    )}
                     {/* gleiche Daten und Status wie auf der Nmap-Seite */}
                     {nmapErgebnisse.map((e) => (
                         <div key={e.host} className="listen-zeile">
